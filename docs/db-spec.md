@@ -1,6 +1,6 @@
 # 쇼핑몰 백엔드 DB 명세
 
-2026-12-02 · 임덕윤 · 관련 문서: [usecase.md](./usecase.md) · [api-spec.md](./api-spec.md) · [member-entity.md](./member-entity.md)
+2026-12-02 · 임덕윤 · 인증 테이블은 차승우 명세 반영 · 관련 문서: [usecase.md](./usecase.md) · [api-spec.md](./api-spec.md) · [member-entity.md](./member-entity.md)
 
 ---
 
@@ -10,7 +10,7 @@
 
 ```mermaid
 erDiagram
-    MEMBER ||--o| REFRESH_TOKEN : "보관한다"
+    MEMBER ||--o{ REFRESH_TOKEN : "보관한다"
     MEMBER ||--o{ ORDERS : "주문한다"
     ITEM ||--o{ ORDER_ITEM : "주문된다"
     ORDERS ||--|{ ORDER_ITEM : "포함한다"
@@ -25,6 +25,8 @@ erDiagram
         bigint member_id PK
         varchar email UK
         varchar password
+        varchar provider
+        varchar provider_id
         varchar name
         varchar city
         varchar street
@@ -89,8 +91,10 @@ erDiagram
     REFRESH_TOKEN {
         bigint refresh_token_id PK
         bigint member_id FK
-        varchar token
+        varchar token_hash UK
         timestamp expires_at
+        boolean revoked
+        timestamp created_at
     }
     PAYMENT {
         bigint payment_id PK
@@ -116,7 +120,9 @@ erDiagram
 | 금액 | 원 단위 `INT` |
 | 일시 | `TIMESTAMP` (시간대 없음, Java `LocalDateTime`과 대응) |
 | 연관관계 | 모두 지연 로딩(`LAZY`) |
-| 유니크 충돌 | 동시 요청이 유니크 제약(이메일, 후기)에 걸리면 `DataIntegrityViolationException`을 409로 바꿔 돌려줌 |
+| 스키마 | Flyway 마이그레이션(`src/main/resources/db/migration`)으로 관리. 운영은 `ddl-auto: validate`이고 `create`는 쓰지 않음. 마이그레이션이 늦으면 첫 배포만 `update`로 띄운 뒤 `validate`로 바꿈 |
+| 개발 데이터 | `InitDb`는 `local` 프로필에서만 실행 |
+| 유니크 충돌 | 동시 요청이 유니크 제약(이메일, 구글 계정, 후기)에 걸리면 `DataIntegrityViolationException`을 409로 바꿔 돌려줌 |
 
 ---
 
@@ -124,19 +130,27 @@ erDiagram
 
 ### member
 
+이메일 가입(`LOCAL`)과 구글 가입(`GOOGLE`) 회원을 한 테이블에 둡니다. 회원은 `member_id`로 식별하고, 이름은 중복될 수 있습니다.
+
 | 컬럼 | 타입 | NULL | 키 | 설명 |
 | --- | --- | --- | --- | --- |
 | member_id | BIGINT | N | PK | |
-| email | VARCHAR(100) | N | UK | 로그인 ID |
-| password | VARCHAR(100) | N | | BCrypt 해시 |
-| name | VARCHAR(50) | N | | |
-| city | VARCHAR(100) | N | | 주소(Address 값 타입) |
-| street | VARCHAR(100) | N | | 주소(Address 값 타입) |
-| zipcode | VARCHAR(10) | N | | 주소(Address 값 타입) |
-| role | VARCHAR(10) | N | | `USER`, `ADMIN` |
+| email | VARCHAR(255) | N | UK | 이메일 가입은 로그인 ID, 구글 가입은 구글 계정 이메일 |
+| password | VARCHAR(100) | Y | | BCrypt 해시. 구글 가입 회원은 NULL |
+| provider | VARCHAR(20) | N | | `LOCAL`, `GOOGLE` |
+| provider_id | VARCHAR(255) | Y | | 구글 `sub` 값. `LOCAL`은 NULL |
+| name | VARCHAR(100) | N | | 중복 허용 |
+| city | VARCHAR(100) | Y | | 주소(Address 값 타입), 로그인 후 입력 가능 |
+| street | VARCHAR(100) | Y | | 주소(Address 값 타입) |
+| zipcode | VARCHAR(10) | Y | | 주소(Address 값 타입) |
+| role | VARCHAR(20) | N | | `USER`, `ADMIN`. 기본 `USER` |
 | created_at | TIMESTAMP | N | | 가입 일시 |
 
-- 유니크: `uk_member_email (email)`
+- 유니크: `uk_member_email (email)` — 가입 방식과 상관없이 이메일 하나에 회원 하나
+- 유니크: `uk_member_provider (provider, provider_id)` — PostgreSQL은 NULL끼리 겹치지 않으므로 `LOCAL` 회원 여럿이 함께 들어감
+- 체크: `chk_member_provider` — `LOCAL`이면 `password` 있음·`provider_id` 없음, `GOOGLE`이면 `password` 없음·`provider_id` 있음
+- 주소 세 컬럼은 모두 있거나 모두 NULL입니다. 주소가 없으면 배송지를 생략한 주문을 받지 않습니다(400 `ADDRESS_REQUIRED`).
+- `ADMIN`은 시드로 넣지 않습니다. 설정값 `app.admin-emails`에 있는 이메일로 구글 로그인하면 `ADMIN`으로 바뀝니다.
 
 ### item
 
@@ -265,14 +279,36 @@ UPDATE orders
 
 ### refresh_token
 
-로그인할 때 저장하고, 재발급할 때 요청 값과 비교하고, 로그아웃할 때 지웁니다. 회원당 한 행만 두며, 다시 로그인하면 값을 덮어씁니다.
+Refresh Token은 원문을 저장하지 않고 SHA-256 해시만 저장합니다. 로그인할 때마다 행을 하나 넣으므로 회원 한 명에 여러 행(기기별 로그인)이 있을 수 있습니다. 재발급하면 기존 행을 폐기하고 새 행을 넣습니다(rotation). 폐기된 행은 재사용 감지에 쓰므로 바로 지우지 않습니다.
 
 | 컬럼 | 타입 | NULL | 키 | 설명 |
 | --- | --- | --- | --- | --- |
 | refresh_token_id | BIGINT | N | PK | |
-| member_id | BIGINT | N | FK, UK | member (1:1) |
-| token | VARCHAR(500) | N | | Refresh Token 문자열 |
+| member_id | BIGINT | N | FK | member |
+| token_hash | VARCHAR(64) | N | UK | 토큰의 SHA-256 해시(16진수 64자) |
 | expires_at | TIMESTAMP | N | | 만료 일시 (발급 후 14일) |
+| revoked | BOOLEAN | N | | 기본 false. 로그아웃·교체·재사용 감지 때 true |
+| created_at | TIMESTAMP | N | | 발급 일시 |
+
+- 인덱스: `idx_refresh_token_member (member_id)` — 재사용 감지 때 회원 토큰 일괄 폐기
+
+재발급할 때 기존 토큰 폐기는 조건부 UPDATE로 합니다. 같은 토큰으로 동시에 두 번 재발급하면 한 요청만 행을 바꾸고, 바뀐 행이 0인 요청은 재사용으로 처리합니다.
+
+```sql
+UPDATE refresh_token
+   SET revoked = true
+ WHERE refresh_token_id = :id
+   AND revoked = false;
+```
+
+폐기된 토큰이 다시 오면(재사용 감지) 그 회원의 토큰을 모두 폐기합니다.
+
+```sql
+UPDATE refresh_token
+   SET revoked = true
+ WHERE member_id = :memberId
+   AND revoked = false;
+```
 
 ---
 
@@ -323,7 +359,7 @@ stateDiagram-v2
 | --- | --- | --- |
 | 상품 캐시 | 서버 메모리(Caffeine) | Redis 캐시, 모든 서버가 공유 |
 | Rate Limiting | 서버 메모리(Bucket4j) | Redis 카운터, 모든 서버의 요청을 합산 |
-| Refresh Token | DB `refresh_token` 테이블 | Redis에 만료 시간(TTL)과 함께 저장, 테이블 삭제 |
+| Refresh Token | DB `refresh_token` 테이블(해시, 폐기 여부) | Redis에 해시를 만료 시간(TTL)과 함께 저장, 폐기 여부도 함께 둠 |
 | 로그아웃 후 Access Token 차단 | 하지 않음 | 만료 시각까지 Redis 블랙리스트에 등록 |
 
 ---
@@ -333,5 +369,5 @@ stateDiagram-v2
 | 대상 | 넣는 날 | 내용 |
 | --- | --- | --- |
 | 상품 | 12/3 · 임덕윤 | 부하 테스트에 쓸 상품 (도서·음반·영화). 재고는 부하 테스트 주문 수보다 넉넉히 넣음. 가격은 Mock 결제 거절 기준(총액 1,000,000원 초과)보다 충분히 낮게 넣음 |
-| ADMIN 계정 | 12/5 · 차승우 | 회원가입으로는 만들 수 없는 관리자 계정 |
-| 부하 테스트 회원 | 12/4 · 황동현 | USER 계정 수백\~천 명. 비밀번호는 모두 같은 값을 BCrypt로 해시해 넣음 |
+| ADMIN 계정 | 시드 없음 · 차승우 | `app.admin-emails` 설정(환경 변수)에 관리자 이메일을 넣고, 그 이메일로 구글 로그인하면 ADMIN이 됨 |
+| 부하 테스트 회원 | 12/4 · 황동현 | `LOCAL` USER 계정 수백\~천 명. 로컬은 `local` 프로필 `InitDb`로 넣고(비밀번호는 같은 값을 BCrypt로 해시), 토큰은 `POST /api/dev/token`으로 받음. 배포 환경(12/14\~12/15 측정)은 `InitDb`가 없으므로 준비 단계에서 회원가입 API로 만들고 이메일 로그인으로 토큰을 받으며, 측정 뒤 지움 |
