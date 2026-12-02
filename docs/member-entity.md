@@ -158,7 +158,6 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 | 회원가입 (UC-01) | 차승우 | `existsByEmail`로 중복 확인 후 `Member.create`로 저장 |
 | 로그인 (UC-02) | 차승우 | `findByEmail`로 조회해 비밀번호 대조, `id`와 `role`을 토큰에 담음 |
 | 내 정보 조회 | 차승우 | 토큰의 회원 ID로 조회 |
-| 장바구니 (UC-08, UC-09) | 임덕윤 | `cart_item.member_id`가 참조 |
 | 주문 (UC-10) | 임덕윤 | `orders.member_id`가 참조, 배송지 생략 시 `address` 사용 |
 | 상품 후기·댓글 (UC-16, UC-17) | 임덕윤 | `review.member_id`, `review_comment.member_id`가 참조, 목록에 작성자 `name` 표시 |
 | 토큰 재발급·로그아웃 (UC-03, UC-04) | 차승우 | `refresh_token.member_id`가 참조 |

@@ -6,14 +6,12 @@
 
 ## ERD
 
-테이블은 10개입니다. jpashop의 회원·상품·주문·주문상품·배송 구조에 장바구니 항목, 결제, 상품 후기, 후기 댓글, Refresh Token을 더했습니다.
+테이블은 9개입니다. jpashop의 회원·상품·주문·주문상품·배송 구조에 결제, 상품 후기, 후기 댓글, Refresh Token을 더했습니다.
 
 ```mermaid
 erDiagram
-    MEMBER ||--o{ CART_ITEM : "담는다"
     MEMBER ||--o| REFRESH_TOKEN : "보관한다"
     MEMBER ||--o{ ORDERS : "주문한다"
-    ITEM ||--o{ CART_ITEM : "담긴다"
     ITEM ||--o{ ORDER_ITEM : "주문된다"
     ORDERS ||--|{ ORDER_ITEM : "포함한다"
     ORDERS ||--|| DELIVERY : "배송한다"
@@ -48,13 +46,6 @@ erDiagram
         varchar actor
         timestamp created_at
         timestamp updated_at
-    }
-    CART_ITEM {
-        bigint cart_item_id PK
-        bigint member_id FK
-        bigint item_id FK
-        int quantity
-        timestamp created_at
     }
     ORDERS {
         bigint order_id PK
@@ -125,6 +116,7 @@ erDiagram
 | 금액 | 원 단위 `INT` |
 | 일시 | `TIMESTAMP` (시간대 없음, Java `LocalDateTime`과 대응) |
 | 연관관계 | 모두 지연 로딩(`LAZY`) |
+| 유니크 충돌 | 동시 요청이 유니크 제약(이메일, 후기)에 걸리면 `DataIntegrityViolationException`을 409로 바꿔 돌려줌 |
 
 ---
 
@@ -179,21 +171,7 @@ UPDATE item
 
 JPA에서는 `@Modifying` 쿼리로 실행합니다. 벌크 UPDATE는 영속성 컨텍스트를 거치지 않으므로, 같은 트랜잭션에서 먼저 읽어 둔 `Item`의 `stockQuantity`는 낡은 값이 됩니다. 차감 뒤 재고 값이 필요하면 `@Modifying(clearAutomatically = true)`로 컨텍스트를 비우고 다시 조회합니다. 주문 취소 때 복구도 `stock_quantity = stock_quantity + :count` UPDATE로 하고, 엔티티 값을 바꿔 저장(변경 감지)하지 않습니다.
 
-### cart_item
-
-회원의 장바구니는 그 회원의 `cart_item` 행 전체입니다. 같은 상품은 한 행에 수량으로 합칩니다.
-
-| 컬럼 | 타입 | NULL | 키 | 설명 |
-| --- | --- | --- | --- | --- |
-| cart_item_id | BIGINT | N | PK | |
-| member_id | BIGINT | N | FK | member |
-| item_id | BIGINT | N | FK | item |
-| quantity | INT | N | | 1 이상 |
-| created_at | TIMESTAMP | N | | |
-
-- 유니크: `uk_cart_item_member_item (member_id, item_id)`
-
-주문할 때는 주문할 항목을 먼저 `SELECT ... FOR UPDATE`(JPA `@Lock(PESSIMISTIC_WRITE)`)로 잠급니다. 같은 항목으로 동시에 두 번 주문해도 뒤 요청이 기다렸다가 지워진 항목을 보고 실패하므로 주문이 하나만 생깁니다. 결제가 실패하면 항목을 지우지 않으므로 장바구니가 그대로 남습니다.
+`Item` 엔티티에는 `@DynamicUpdate`를 붙입니다. Hibernate는 기본으로 모든 컬럼을 UPDATE하므로, 붙이지 않으면 상품 수정(UC-07)에서 가격만 바꿔도 `stock_quantity`가 조회 시점 값으로 덮어써져 그 사이 차감된 재고가 사라집니다.
 
 ### orders
 
@@ -328,9 +306,9 @@ Redis는 쓰지 않습니다. 캐시와 요청 횟수는 서버 메모리에 두
 
 | 용도 | 구현 | 키 | 값 | 만료 |
 | --- | --- | --- | --- | --- |
-| 상품 상세 캐시 | Spring Cache + Caffeine, 캐시 이름 `item` | `itemId` | 상품 정보 (재고 제외) | 추후 확정 |
-| 상품 목록 캐시 | Spring Cache + Caffeine, 캐시 이름 `items` | `page`, `size` | 상품 정보 목록 (재고 제외) | 추후 확정 |
-| Rate Limiting | Bucket4j | 회원 ID 또는 IP | 남은 요청 횟수 | 한도 시간 창 |
+| 상품 상세 캐시 | Spring Cache + Caffeine, 캐시 이름 `item` | `itemId` | 상품 정보 (재고 제외) | 10분 (초기값) |
+| 상품 목록 캐시 | Spring Cache + Caffeine, 캐시 이름 `items` | `page`, `size` | 상품 정보 목록 (재고 제외) | 10분 (초기값) |
+| Rate Limiting | Bucket4j | IP | 남은 요청 횟수 | 1분 (초기값: 1분에 100회) |
 
 - 상품을 등록하면 `items` 캐시 전체를, 수정하면 `item`의 해당 상품과 `items` 캐시 전체를 지웁니다(`@CacheEvict(allEntries = true)`).
 - Refresh Token은 메모리가 아니라 DB의 `refresh_token` 테이블에 둡니다. 서버를 다시 시작해도 로그인이 유지되어야 하기 때문입니다.
@@ -354,8 +332,6 @@ Redis는 쓰지 않습니다. 캐시와 요청 횟수는 서버 메모리에 두
 
 | 대상 | 넣는 날 | 내용 |
 | --- | --- | --- |
-| 상품 | 12/3 · 임덕윤 | 부하 테스트에 쓸 상품 (도서·음반·영화). 재고는 부하 테스트 주문 수보다 넉넉히 넣음 |
+| 상품 | 12/3 · 임덕윤 | 부하 테스트에 쓸 상품 (도서·음반·영화). 재고는 부하 테스트 주문 수보다 넉넉히 넣음. 가격은 Mock 결제 거절 기준(총액 1,000,000원 초과)보다 충분히 낮게 넣음 |
 | ADMIN 계정 | 12/5 · 차승우 | 회원가입으로는 만들 수 없는 관리자 계정 |
-| 부하 테스트 회원 | 12/5 · 황동현 | USER 계정 수백\~천 명. 비밀번호는 모두 같은 값을 BCrypt로 해시해 넣음 |
-
-장바구니는 시드로 넣지 않습니다. 주문하면 지워지므로 부하 테스트 스크립트가 '장바구니 담기 → 주문'을 반복합니다.
+| 부하 테스트 회원 | 12/4 · 황동현 | USER 계정 수백\~천 명. 비밀번호는 모두 같은 값을 BCrypt로 해시해 넣음 |

@@ -21,14 +21,14 @@
 flowchart LR
     req(["요청"]) --> auth["인증 필터<br/>Access Token 검증"]
     auth -->|"토큰 위조·만료"| e401(["401"])
-    auth --> rate["Rate Limiter<br/>회원 ID 또는 IP 기준"]
+    auth --> rate["Rate Limiter<br/>IP 기준"]
     rate -->|"한도 초과"| e429(["429"])
     rate --> authz["인가<br/>USER / ADMIN 확인"]
     authz -->|"권한 부족"| e403(["403"])
     authz --> ctrl["컨트롤러"]
 ```
 
-공개 API는 토큰 없이 인증 필터를 통과합니다. 컨트롤러는 `@AuthenticationPrincipal`로 로그인한 회원 ID를 받습니다. Swagger(`/swagger-ui/**`, `/v3/api-docs/**`)와 Prometheus 수집용 `/actuator/prometheus`도 토큰 없이 열려 있습니다. 대시보드(UC-15)는 API가 아니라 Grafana로 봅니다.
+공개 API는 토큰 없이 인증 필터를 통과합니다. 컨트롤러는 `@AuthenticationPrincipal`로 로그인한 회원 ID를 받습니다. Swagger(`/swagger-ui/**`, `/v3/api-docs/**`)와 Prometheus 수집용 `/actuator/prometheus`도 토큰 없이 열려 있고, Rate Limiting 대상에서 빠집니다. 대시보드(UC-15)는 API가 아니라 Grafana로 봅니다.
 
 12/6 1차 통합 전까지는 임시 SecurityConfig로 모든 요청을 허용하고 테스트용 회원 ID를 주입합니다. 단계별 설정은 [usecase.md의 Security 설정 단계](./usecase.md#액터와-권한)를 참고하세요.
 
@@ -68,7 +68,6 @@ flowchart LR
 | 403 | `FORBIDDEN` | 권한 부족, 다른 회원의 자원 접근 |
 | 403 | `REVIEW_NOT_ALLOWED` | 주문하지 않은 상품에 후기 작성 |
 | 404 | `ITEM_NOT_FOUND` | 없는 상품 |
-| 404 | `CART_ITEM_NOT_FOUND` | 없는 장바구니 항목 |
 | 404 | `ORDER_NOT_FOUND` | 없는 주문 |
 | 404 | `REVIEW_NOT_FOUND` | 없는 후기 |
 | 404 | `COMMENT_NOT_FOUND` | 없는 댓글 |
@@ -93,24 +92,20 @@ flowchart LR
 | GET | `/api/items/{itemId}` | 상품 상세 조회 | 공개 | UC-05 | 임덕윤 · 12/3 |
 | POST | `/api/items` | 상품 등록 | ADMIN | UC-06 | 임덕윤 · 12/3 |
 | PATCH | `/api/items/{itemId}` | 상품 수정 | ADMIN | UC-07 | 임덕윤 · 12/3 |
-| POST | `/api/cart/items` | 장바구니 담기 | USER | UC-08 | 임덕윤 · 12/4 |
-| GET | `/api/cart` | 장바구니 조회 | USER | UC-09 | 임덕윤 · 12/4 |
-| PATCH | `/api/cart/items/{cartItemId}` | 장바구니 수량 변경 | USER | UC-09 | 임덕윤 · 12/4 |
-| DELETE | `/api/cart/items/{cartItemId}` | 장바구니 항목 삭제 | USER | UC-09 | 임덕윤 · 12/4 |
-| POST | `/api/orders` | 주문 (결제 포함) | USER | UC-10, UC-11 | 임덕윤 · 황동현(트랜잭션) · 12/5 |
-| GET | `/api/orders` | 내 주문 목록 조회 | USER | UC-12 | 임덕윤 · 12/5 |
-| GET | `/api/orders/{orderId}` | 주문 상세 조회 | USER(본인) · ADMIN | UC-12 | 임덕윤 · 12/5 |
-| POST | `/api/orders/{orderId}/cancel` | 주문 취소 | USER(본인) · ADMIN | UC-13 | 황동현 · 12/6 |
-| POST | `/api/items/{itemId}/reviews` | 상품 후기 작성 | USER(구매자) | UC-16 | 임덕윤 · 12/6 |
-| GET | `/api/items/{itemId}/reviews` | 상품 후기 목록 조회 | 공개 | UC-16 | 임덕윤 · 12/6 |
-| GET | `/api/reviews/{reviewId}` | 상품 후기 상세 조회 | 공개 | UC-16 | 임덕윤 · 12/6 |
-| PATCH | `/api/reviews/{reviewId}` | 상품 후기 수정 | USER(작성자) | UC-16 | 임덕윤 · 12/6 |
-| DELETE | `/api/reviews/{reviewId}` | 상품 후기 삭제 | USER(작성자) · ADMIN | UC-16 | 임덕윤 · 12/6 |
-| POST | `/api/reviews/{reviewId}/comments` | 후기 댓글 작성 | USER | UC-17 | 임덕윤 · 12/7 |
-| GET | `/api/reviews/{reviewId}/comments` | 후기 댓글 목록 조회 | 공개 | UC-17 | 임덕윤 · 12/7 |
-| PATCH | `/api/comments/{commentId}` | 후기 댓글 수정 | USER(작성자) | UC-17 | 임덕윤 · 12/7 |
-| DELETE | `/api/comments/{commentId}` | 후기 댓글 삭제 | USER(작성자) · ADMIN | UC-17 | 임덕윤 · 12/7 |
-| GET | `/api/admin/orders` | 전체 주문 조회 | ADMIN | UC-14 | 임덕윤 · 12/6 |
+| POST | `/api/orders` | 주문 (결제 포함) | USER | UC-10, UC-11 | 임덕윤 · 12/4 |
+| GET | `/api/orders` | 내 주문 목록 조회 | USER | UC-12 | 임덕윤 · 12/4 |
+| GET | `/api/orders/{orderId}` | 주문 상세 조회 | USER(본인) · ADMIN | UC-12 | 임덕윤 · 12/4 |
+| POST | `/api/orders/{orderId}/cancel` | 주문 취소 | USER(본인) · ADMIN | UC-13 | 황동현 · 12/5 |
+| POST | `/api/items/{itemId}/reviews` | 상품 후기 작성 | USER(구매자) | UC-16 | 임덕윤 · 12/5 |
+| GET | `/api/items/{itemId}/reviews` | 상품 후기 목록 조회 | 공개 | UC-16 | 임덕윤 · 12/5 |
+| GET | `/api/reviews/{reviewId}` | 상품 후기 상세 조회 | 공개 | UC-16 | 임덕윤 · 12/5 |
+| PATCH | `/api/reviews/{reviewId}` | 상품 후기 수정 | USER(작성자) | UC-16 | 임덕윤 · 12/5 |
+| DELETE | `/api/reviews/{reviewId}` | 상품 후기 삭제 | USER(작성자) · ADMIN | UC-16 | 임덕윤 · 12/5 |
+| POST | `/api/reviews/{reviewId}/comments` | 후기 댓글 작성 | USER | UC-17 | 임덕윤 · 12/6 |
+| GET | `/api/reviews/{reviewId}/comments` | 후기 댓글 목록 조회 | 공개 | UC-17 | 임덕윤 · 12/6 |
+| PATCH | `/api/comments/{commentId}` | 후기 댓글 수정 | USER(작성자) | UC-17 | 임덕윤 · 12/6 |
+| DELETE | `/api/comments/{commentId}` | 후기 댓글 삭제 | USER(작성자) · ADMIN | UC-17 | 임덕윤 · 12/6 |
+| GET | `/api/admin/orders` | 전체 주문 조회 | ADMIN | UC-14 | 임덕윤 · 12/5 |
 
 ---
 
@@ -320,7 +315,7 @@ Access Token 없이 Refresh Token만으로 호출합니다.
 
 ### PATCH /api/items/{itemId}
 
-보낸 필드만 변경합니다(변경 감지). `type`은 바꿀 수 없습니다.
+보낸 필드만 변경합니다(변경 감지, `@DynamicUpdate`). `type`은 바꿀 수 없습니다. `stockQuantity`를 보내면 그 값으로 덮어쓰므로, 주문이 몰리는 중에는 재고를 고치지 않습니다.
 
 요청
 
@@ -334,59 +329,6 @@ Access Token 없이 Refresh Token만으로 호출합니다.
 
 ---
 
-## 장바구니
-
-장바구니는 본인 것만 읽고 바꿀 수 있습니다. 담을 때는 재고를 확인만 하고 차감하지 않습니다.
-
-장바구니 응답 형식 (담기·조회·수량 변경 공통)
-
-```json
-{
-  "items": [
-    { "cartItemId": 10, "itemId": 1, "name": "JPA 프로그래밍", "price": 38000, "quantity": 2, "subtotal": 76000 }
-  ],
-  "totalPrice": 76000
-}
-```
-
-### POST /api/cart/items
-
-이미 담긴 상품이면 새 항목을 만들지 않고 수량을 더합니다.
-
-요청
-
-```json
-{ "itemId": 1, "quantity": 2 }
-```
-
-응답 `200 OK` (장바구니 응답 형식)
-
-오류: 400 `INVALID_INPUT` (수량 1 미만), 404 `ITEM_NOT_FOUND`, 409 `NOT_ENOUGH_STOCK` (합산 수량이 재고 초과)
-
-### GET /api/cart
-
-응답 `200 OK` (장바구니 응답 형식). 비어 있으면 `items`는 빈 배열, `totalPrice`는 0입니다.
-
-### PATCH /api/cart/items/{cartItemId}
-
-요청
-
-```json
-{ "quantity": 3 }
-```
-
-응답 `200 OK` (장바구니 응답 형식)
-
-오류: 400 `INVALID_INPUT` (수량 1 미만), 403 `FORBIDDEN`, 404 `CART_ITEM_NOT_FOUND`, 409 `NOT_ENOUGH_STOCK`
-
-### DELETE /api/cart/items/{cartItemId}
-
-응답 `204 No Content`
-
-오류: 403 `FORBIDDEN`, 404 `CART_ITEM_NOT_FOUND`
-
----
-
 ## 주문·결제
 
 ```mermaid
@@ -396,9 +338,8 @@ sequenceDiagram
     participant D as DB
     participant P as Mock 결제
 
-    C->>A: POST /api/orders (cartItemIds, address)
-    A->>D: 장바구니 항목 잠금 (SELECT FOR UPDATE)
-    A->>D: 재고 확인·차감 (조건부 UPDATE)
+    C->>A: POST /api/orders (items, address)
+    A->>D: 재고 확인·차감 (조건부 UPDATE, 상품 ID 순)
     alt 재고 부족
         A-->>C: 409 NOT_ENOUGH_STOCK (전체 롤백)
     else 재고 충분
@@ -406,7 +347,7 @@ sequenceDiagram
         A->>P: 결제 요청 (총액)
         alt 결제 승인
             P-->>A: 승인, 결제 ID
-            A->>D: 주문 ORDER 저장, 결제 내역 저장, 장바구니 항목 삭제
+            A->>D: 주문 ORDER 저장, 결제 내역 저장
             A-->>C: 201 Created
         else 결제 거절
             P-->>A: 거절
@@ -416,7 +357,7 @@ sequenceDiagram
     end
 ```
 
-결제가 거절되면 예외로 롤백하지 않고 커밋합니다. CANCEL 주문과 결제 실패 내역을 남기기 위해서입니다.
+결제가 거절되면 예외로 롤백하지 않고 커밋합니다. CANCEL 주문과 결제 실패 내역을 남기기 위해서입니다. Mock 결제는 주문 총액이 1,000,000원을 넘으면 거절하고, 그 밖에는 항상 승인합니다.
 
 ### POST /api/orders
 
@@ -424,12 +365,15 @@ sequenceDiagram
 
 | 필드 | 타입 | 필수 | 규칙 |
 | --- | --- | --- | --- |
-| cartItemIds | number[] | O | 본인 장바구니 항목 ID, 1개 이상 |
+| items | object[] | O | `itemId`와 `count`(1 이상)의 목록. 1개 이상, 같은 상품은 한 번만 |
 | address | object | - | 생략하면 회원 주소로 배송 |
 
 ```json
 {
-  "cartItemIds": [10, 11],
+  "items": [
+    { "itemId": 1, "count": 2 },
+    { "itemId": 2, "count": 1 }
+  ],
   "address": { "city": "서울", "street": "테헤란로 1", "zipcode": "06234" }
 }
 ```
@@ -445,7 +389,7 @@ sequenceDiagram
 }
 ```
 
-오류: 400 `INVALID_INPUT` (항목이 비었거나 본인 장바구니에 없는 항목), 402 `PAYMENT_FAILED`, 409 `NOT_ENOUGH_STOCK`
+오류: 400 `INVALID_INPUT` (목록이 비었거나 수량 1 미만, 같은 상품 중복), 402 `PAYMENT_FAILED`, 404 `ITEM_NOT_FOUND`, 409 `NOT_ENOUGH_STOCK`
 
 결제가 거절되면 CANCEL 주문이 남으므로, 402 응답에는 그 주문을 찾을 수 있게 `orderId`를 함께 넣습니다.
 
@@ -458,8 +402,6 @@ sequenceDiagram
   "orderId": 101
 }
 ```
-
-같은 장바구니 항목으로 동시에 두 번 주문하면 주문은 하나만 생기고, 뒤 요청은 400을 받습니다.
 
 ### GET /api/orders
 
