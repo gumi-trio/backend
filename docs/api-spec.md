@@ -28,7 +28,9 @@ flowchart LR
     authz --> ctrl["컨트롤러"]
 ```
 
-공개 API는 토큰 없이 인증 필터를 통과합니다. 컨트롤러는 `@AuthenticationPrincipal`로 로그인한 회원 ID를 받습니다.
+공개 API는 토큰 없이 인증 필터를 통과합니다. 컨트롤러는 `@AuthenticationPrincipal`로 로그인한 회원 ID를 받습니다. Swagger(`/swagger-ui/**`, `/v3/api-docs/**`)와 Prometheus 수집용 `/actuator/prometheus`도 토큰 없이 열려 있습니다. 대시보드(UC-15)는 API가 아니라 Grafana로 봅니다.
+
+12/6 1차 통합 전까지는 임시 SecurityConfig로 모든 요청을 허용하고 테스트용 회원 ID를 주입합니다. 단계별 설정은 [usecase.md의 Security 설정 단계](./usecase.md#액터와-권한)를 참고하세요.
 
 ### 페이지 응답
 
@@ -62,15 +64,18 @@ flowchart LR
 | 401 | `INVALID_TOKEN` | 토큰 위조·형식 오류 |
 | 401 | `EXPIRED_TOKEN` | 토큰 만료 |
 | 401 | `LOGIN_FAILED` | 이메일 또는 비밀번호 불일치 |
-| 402 | `PAYMENT_FAILED` | Mock 결제 거절 |
+| 402 | `PAYMENT_FAILED` | Mock 결제 거절 (응답에 `orderId` 추가) |
 | 403 | `FORBIDDEN` | 권한 부족, 다른 회원의 자원 접근 |
+| 403 | `REVIEW_NOT_ALLOWED` | 주문하지 않은 상품에 후기 작성 |
 | 404 | `ITEM_NOT_FOUND` | 없는 상품 |
 | 404 | `CART_ITEM_NOT_FOUND` | 없는 장바구니 항목 |
 | 404 | `ORDER_NOT_FOUND` | 없는 주문 |
+| 404 | `REVIEW_NOT_FOUND` | 없는 후기 |
+| 404 | `COMMENT_NOT_FOUND` | 없는 댓글 |
 | 409 | `DUPLICATE_EMAIL` | 이미 가입된 이메일 |
 | 409 | `NOT_ENOUGH_STOCK` | 재고 부족 |
 | 409 | `ALREADY_CANCELED` | 이미 취소된 주문 |
-| 409 | `ALREADY_DELIVERED` | 배송 완료된 주문 취소 |
+| 409 | `DUPLICATE_REVIEW` | 같은 상품에 후기를 두 번 작성 |
 | 429 | `TOO_MANY_REQUESTS` | 요청 한도 초과 |
 
 ---
@@ -83,7 +88,7 @@ flowchart LR
 | POST | `/api/auth/login` | 로그인 | 공개 | UC-02 | 차승우 · 12/3–12/4 |
 | POST | `/api/auth/reissue` | 토큰 재발급 | 공개 | UC-03 | 차승우 · 12/5 |
 | POST | `/api/auth/logout` | 로그아웃 | USER | UC-04 | 차승우 · 12/6 |
-| GET | `/api/members/me` | 내 정보 조회 | USER | - | 임덕윤 · 12/4 |
+| GET | `/api/members/me` | 내 정보 조회 | USER | - | 차승우 · 12/5 |
 | GET | `/api/items` | 상품 목록 조회 | 공개 | UC-05 | 임덕윤 · 12/3 |
 | GET | `/api/items/{itemId}` | 상품 상세 조회 | 공개 | UC-05 | 임덕윤 · 12/3 |
 | POST | `/api/items` | 상품 등록 | ADMIN | UC-06 | 임덕윤 · 12/3 |
@@ -92,12 +97,20 @@ flowchart LR
 | GET | `/api/cart` | 장바구니 조회 | USER | UC-09 | 임덕윤 · 12/4 |
 | PATCH | `/api/cart/items/{cartItemId}` | 장바구니 수량 변경 | USER | UC-09 | 임덕윤 · 12/4 |
 | DELETE | `/api/cart/items/{cartItemId}` | 장바구니 항목 삭제 | USER | UC-09 | 임덕윤 · 12/4 |
-| POST | `/api/orders` | 주문 (결제 포함) | USER | UC-10, UC-11 | 임덕윤 · 12/5 |
+| POST | `/api/orders` | 주문 (결제 포함) | USER | UC-10, UC-11 | 임덕윤 · 황동현(트랜잭션) · 12/5 |
 | GET | `/api/orders` | 내 주문 목록 조회 | USER | UC-12 | 임덕윤 · 12/5 |
 | GET | `/api/orders/{orderId}` | 주문 상세 조회 | USER(본인) · ADMIN | UC-12 | 임덕윤 · 12/5 |
-| POST | `/api/orders/{orderId}/cancel` | 주문 취소 | USER(본인) · ADMIN | UC-13 | 임덕윤 · 12/5 |
+| POST | `/api/orders/{orderId}/cancel` | 주문 취소 | USER(본인) · ADMIN | UC-13 | 황동현 · 12/6 |
+| POST | `/api/items/{itemId}/reviews` | 상품 후기 작성 | USER(구매자) | UC-16 | 임덕윤 · 12/6 |
+| GET | `/api/items/{itemId}/reviews` | 상품 후기 목록 조회 | 공개 | UC-16 | 임덕윤 · 12/6 |
+| GET | `/api/reviews/{reviewId}` | 상품 후기 상세 조회 | 공개 | UC-16 | 임덕윤 · 12/6 |
+| PATCH | `/api/reviews/{reviewId}` | 상품 후기 수정 | USER(작성자) | UC-16 | 임덕윤 · 12/6 |
+| DELETE | `/api/reviews/{reviewId}` | 상품 후기 삭제 | USER(작성자) · ADMIN | UC-16 | 임덕윤 · 12/6 |
+| POST | `/api/reviews/{reviewId}/comments` | 후기 댓글 작성 | USER | UC-17 | 임덕윤 · 12/7 |
+| GET | `/api/reviews/{reviewId}/comments` | 후기 댓글 목록 조회 | 공개 | UC-17 | 임덕윤 · 12/7 |
+| PATCH | `/api/comments/{commentId}` | 후기 댓글 수정 | USER(작성자) | UC-17 | 임덕윤 · 12/7 |
+| DELETE | `/api/comments/{commentId}` | 후기 댓글 삭제 | USER(작성자) · ADMIN | UC-17 | 임덕윤 · 12/7 |
 | GET | `/api/admin/orders` | 전체 주문 조회 | ADMIN | UC-14 | 임덕윤 · 12/6 |
-| GET | `/api/admin/dashboard/metrics` | 대시보드 지표 조회 | ADMIN | UC-15 | 황동현 · 12/7 |
 
 ---
 
@@ -107,23 +120,22 @@ flowchart LR
 sequenceDiagram
     participant C as 클라이언트
     participant A as API 서버
-    participant R as Redis
     participant D as DB
 
     C->>A: POST /api/auth/login (email, password)
     A->>D: 회원 조회, 비밀번호 대조
-    A->>R: Refresh Token 저장
+    A->>D: Refresh Token 저장
     A-->>C: accessToken, refreshToken
 
     C->>A: API 요청 (Bearer accessToken)
     A-->>C: 401 EXPIRED_TOKEN
 
     C->>A: POST /api/auth/reissue (refreshToken)
-    A->>R: 저장된 Refresh Token과 비교
+    A->>D: 저장된 Refresh Token과 비교
     A-->>C: 새 accessToken
 
     C->>A: POST /api/auth/logout
-    A->>R: Refresh Token 삭제
+    A->>D: Refresh Token 삭제
     A-->>C: 200 OK
 ```
 
@@ -231,7 +243,7 @@ Access Token 없이 Refresh Token만으로 호출합니다.
 
 ## 상품
 
-상품 정보는 Redis에 캐시하고, 재고 수량(`stockQuantity`)은 매번 DB에서 읽어 응답에 붙입니다.
+상품 정보는 서버 메모리(Caffeine)에 캐시하고, 재고 수량(`stockQuantity`)은 매번 DB에서 읽어 응답에 붙입니다.
 
 ### GET /api/items
 
@@ -385,6 +397,7 @@ sequenceDiagram
     participant P as Mock 결제
 
     C->>A: POST /api/orders (cartItemIds, address)
+    A->>D: 장바구니 항목 잠금 (SELECT FOR UPDATE)
     A->>D: 재고 확인·차감 (조건부 UPDATE)
     alt 재고 부족
         A-->>C: 409 NOT_ENOUGH_STOCK (전체 롤백)
@@ -398,7 +411,7 @@ sequenceDiagram
         else 결제 거절
             P-->>A: 거절
             A->>D: 재고 복구, 주문 CANCEL 저장, 결제 실패 내역 저장
-            A-->>C: 402 PAYMENT_FAILED
+            A-->>C: 402 PAYMENT_FAILED (orderId 포함)
         end
     end
 ```
@@ -433,6 +446,20 @@ sequenceDiagram
 ```
 
 오류: 400 `INVALID_INPUT` (항목이 비었거나 본인 장바구니에 없는 항목), 402 `PAYMENT_FAILED`, 409 `NOT_ENOUGH_STOCK`
+
+결제가 거절되면 CANCEL 주문이 남으므로, 402 응답에는 그 주문을 찾을 수 있게 `orderId`를 함께 넣습니다.
+
+```json
+{
+  "status": 402,
+  "code": "PAYMENT_FAILED",
+  "message": "결제가 거절되었습니다.",
+  "timestamp": "2026-12-05T14:30:00",
+  "orderId": 101
+}
+```
+
+같은 장바구니 항목으로 동시에 두 번 주문하면 주문은 하나만 생기고, 뒤 요청은 400을 받습니다.
 
 ### GET /api/orders
 
@@ -486,11 +513,165 @@ sequenceDiagram
 
 ### POST /api/orders/{orderId}/cancel
 
-주문을 CANCEL로 바꾸고, 주문상품마다 재고를 복구하고, Mock 결제를 취소합니다. 회원은 본인 주문만, 관리자는 모든 주문을 취소할 수 있습니다.
+주문을 CANCEL로 바꾸고, 주문상품마다 재고를 복구하고, Mock 결제를 취소합니다. 회원은 본인 주문만, 관리자는 모든 주문을 취소할 수 있습니다. 같은 주문을 동시에 두 번 취소하면 한 요청만 성공하고 다른 요청은 409를 받으며, 재고는 한 번만 복구됩니다.
 
 응답 `200 OK` (본문 없음)
 
-오류: 403 `FORBIDDEN`, 404 `ORDER_NOT_FOUND`, 409 `ALREADY_CANCELED`, 409 `ALREADY_DELIVERED`
+오류: 403 `FORBIDDEN`, 404 `ORDER_NOT_FOUND`, 409 `ALREADY_CANCELED`
+
+---
+
+## 상품 후기
+
+후기는 그 상품이 들어간 ORDER 상태 주문이 있는 회원만 쓸 수 있고, 한 회원은 상품마다 후기를 하나만 씁니다. 조회는 공개입니다. 후기를 지우면 달린 댓글도 함께 지워집니다.
+
+### POST /api/items/{itemId}/reviews
+
+요청
+
+| 필드 | 타입 | 필수 | 규칙 |
+| --- | --- | --- | --- |
+| rating | number | O | 1 이상 5 이하 |
+| content | string | O | 1000자 이하 |
+
+```json
+{ "rating": 5, "content": "설명이 친절해서 입문용으로 좋습니다." }
+```
+
+응답 `201 Created`
+
+```json
+{ "reviewId": 30 }
+```
+
+오류: 400 `INVALID_INPUT`, 403 `REVIEW_NOT_ALLOWED` (주문하지 않았거나 주문이 모두 취소됨), 404 `ITEM_NOT_FOUND`, 409 `DUPLICATE_REVIEW`
+
+### GET /api/items/{itemId}/reviews
+
+상품의 후기를 최신순으로 돌려줍니다. 쿼리 파라미터: `page`, `size`
+
+응답 `200 OK`
+
+```json
+{
+  "content": [
+    {
+      "reviewId": 30,
+      "memberName": "홍길동",
+      "rating": 5,
+      "content": "설명이 친절해서 입문용으로 좋습니다.",
+      "commentCount": 2,
+      "createdAt": "2026-12-06T10:00:00"
+    }
+  ],
+  "page": 0,
+  "size": 20,
+  "totalElements": 1,
+  "totalPages": 1
+}
+```
+
+오류: 404 `ITEM_NOT_FOUND`
+
+### GET /api/reviews/{reviewId}
+
+응답 `200 OK`
+
+```json
+{
+  "reviewId": 30,
+  "itemId": 1,
+  "memberName": "홍길동",
+  "rating": 5,
+  "content": "설명이 친절해서 입문용으로 좋습니다.",
+  "createdAt": "2026-12-06T10:00:00",
+  "updatedAt": "2026-12-06T10:00:00"
+}
+```
+
+오류: 404 `REVIEW_NOT_FOUND`
+
+### PATCH /api/reviews/{reviewId}
+
+보낸 필드만 변경합니다. 작성자만 수정할 수 있습니다.
+
+```json
+{ "rating": 4 }
+```
+
+응답 `200 OK` (본문 없음)
+
+오류: 400 `INVALID_INPUT`, 403 `FORBIDDEN`, 404 `REVIEW_NOT_FOUND`
+
+### DELETE /api/reviews/{reviewId}
+
+작성자나 관리자가 삭제합니다. 달린 댓글도 함께 지웁니다.
+
+응답 `204 No Content`
+
+오류: 403 `FORBIDDEN`, 404 `REVIEW_NOT_FOUND`
+
+### POST /api/reviews/{reviewId}/comments
+
+회원과 관리자 누구나 쓸 수 있습니다. 구매 여부는 확인하지 않습니다.
+
+요청
+
+| 필드 | 타입 | 필수 | 규칙 |
+| --- | --- | --- | --- |
+| content | string | O | 500자 이하 |
+
+```json
+{ "content": "저도 이 책으로 시작했어요." }
+```
+
+응답 `201 Created`
+
+```json
+{ "commentId": 7 }
+```
+
+오류: 400 `INVALID_INPUT`, 404 `REVIEW_NOT_FOUND`
+
+### GET /api/reviews/{reviewId}/comments
+
+후기의 댓글을 작성순으로 돌려줍니다. 쿼리 파라미터: `page`, `size`
+
+응답 `200 OK`
+
+```json
+{
+  "content": [
+    { "commentId": 7, "memberName": "김철수", "content": "저도 이 책으로 시작했어요.", "createdAt": "2026-12-07T09:00:00" }
+  ],
+  "page": 0,
+  "size": 20,
+  "totalElements": 1,
+  "totalPages": 1
+}
+```
+
+오류: 404 `REVIEW_NOT_FOUND`
+
+### PATCH /api/comments/{commentId}
+
+작성자만 수정할 수 있습니다.
+
+```json
+{ "content": "저도 이 책으로 시작했어요. 추천합니다." }
+```
+
+응답 `200 OK` (본문 없음)
+
+오류: 400 `INVALID_INPUT`, 403 `FORBIDDEN`, 404 `COMMENT_NOT_FOUND`
+
+### DELETE /api/comments/{commentId}
+
+작성자나 관리자가 삭제합니다.
+
+응답 `204 No Content`
+
+오류: 403 `FORBIDDEN`, 404 `COMMENT_NOT_FOUND`
 
 ---
 
@@ -513,29 +694,5 @@ sequenceDiagram
   "size": 20,
   "totalElements": 1,
   "totalPages": 1
-}
-```
-
-### GET /api/admin/dashboard/metrics
-
-쿼리 파라미터: `from`, `to` (ISO-8601, 조회 기간)
-
-응답 `200 OK`
-
-```json
-{
-  "from": "2026-12-06T00:00:00",
-  "to": "2026-12-07T00:00:00",
-  "cacheHitRate": 0.87,
-  "apis": [
-    {
-      "method": "POST",
-      "path": "/api/orders",
-      "requestCount": 12000,
-      "p95Millis": 180,
-      "errorRate": 0.012,
-      "rateLimitedCount": 340
-    }
-  ]
 }
 ```
