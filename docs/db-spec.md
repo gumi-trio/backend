@@ -6,7 +6,7 @@
 
 ## ERD
 
-테이블은 9개입니다. jpashop의 회원·상품·주문·주문상품·배송 구조에 결제, 상품 후기, 후기 댓글, Refresh Token을 더했습니다.
+테이블은 9개입니다.
 
 ```mermaid
 erDiagram
@@ -216,7 +216,7 @@ UPDATE orders
 | city | VARCHAR(100) | N | | 배송지 |
 | street | VARCHAR(100) | N | | 배송지 |
 | zipcode | VARCHAR(10) | N | | 배송지 |
-| status | VARCHAR(10) | N | | `READY` (배송 완료 처리는 이번 범위 밖) |
+| status | VARCHAR(10) | N | | `READY` |
 
 ### payment
 
@@ -296,19 +296,19 @@ stateDiagram-v2
     }
 ```
 
-배송 상태를 바꾸는 기능은 이번 범위에 없어 배송은 항상 `READY`입니다. 배송 완료 처리(`COMP`)와 배송 완료 주문의 취소 금지는 여유 되면 추가합니다.
+배송은 항상 `READY`입니다.
 
 ---
 
 ## 서버 메모리 저장소
 
-Redis는 쓰지 않습니다. 캐시와 요청 횟수는 서버 메모리에 두고, 서버는 1대로 실행합니다. 서버를 다시 시작하면 둘 다 비워집니다.
+캐시와 요청 횟수는 서버 메모리에 두고, 서버는 1대로 실행합니다. 서버를 다시 시작하면 둘 다 비워집니다.
 
 | 용도 | 구현 | 키 | 값 | 만료 |
 | --- | --- | --- | --- | --- |
-| 상품 상세 캐시 | Spring Cache + Caffeine, 캐시 이름 `item` | `itemId` | 상품 정보 (재고 제외) | 10분 (초기값) |
-| 상품 목록 캐시 | Spring Cache + Caffeine, 캐시 이름 `items` | `page`, `size` | 상품 정보 목록 (재고 제외) | 10분 (초기값) |
-| Rate Limiting | Bucket4j | IP | 남은 요청 횟수 | 1분 (초기값: 1분에 100회) |
+| 상품 상세 캐시 | Spring Cache + Caffeine, 캐시 이름 `item` | `itemId` | 상품 정보 (재고 제외) | 10분 |
+| 상품 목록 캐시 | Spring Cache + Caffeine, 캐시 이름 `items` | `page`, `size` | 상품 정보 목록 (재고 제외) | 10분 |
+| Rate Limiting | Bucket4j | IP | 남은 요청 횟수 | 1분 (1분에 100회) |
 
 - 상품을 등록하면 `items` 캐시 전체를, 수정하면 `item`의 해당 상품과 `items` 캐시 전체를 지웁니다(`@CacheEvict(allEntries = true)`).
 - Refresh Token은 메모리가 아니라 DB의 `refresh_token` 테이블에 둡니다. 서버를 다시 시작해도 로그인이 유지되어야 하기 때문입니다.
@@ -317,7 +317,7 @@ Redis는 쓰지 않습니다. 캐시와 요청 횟수는 서버 메모리에 두
 
 ## 확장성
 
-서버를 여러 대로 늘리면 서버마다 캐시와 요청 횟수가 따로 쌓여 값이 어긋납니다. 그때 Redis를 도입해 아래 항목을 옮깁니다. 이번 일정(12/2\~12/8)에는 하지 않습니다.
+서버를 여러 대로 늘리면 서버마다 캐시와 요청 횟수가 따로 쌓여 값이 어긋납니다. 그때 Redis를 도입해 아래 항목을 옮깁니다.
 
 | 항목 | 지금 | Redis 도입 후 |
 | --- | --- | --- |

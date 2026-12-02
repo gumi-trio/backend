@@ -28,7 +28,7 @@ flowchart LR
     authz --> ctrl["컨트롤러"]
 ```
 
-공개 API는 토큰 없이 인증 필터를 통과합니다. 컨트롤러는 `@AuthenticationPrincipal`로 로그인한 회원 ID를 받습니다. Swagger(`/swagger-ui/**`, `/v3/api-docs/**`)와 Prometheus 수집용 `/actuator/prometheus`도 토큰 없이 열려 있고, Rate Limiting 대상에서 빠집니다. 대시보드(UC-15)는 API가 아니라 Grafana로 봅니다.
+공개 API는 토큰 없이 인증 필터를 통과합니다. 컨트롤러는 `@AuthenticationPrincipal`로 로그인한 회원 ID를 받습니다. Swagger(`/swagger-ui/**`, `/v3/api-docs/**`)와 Prometheus 수집용 `/actuator/prometheus`도 토큰 없이 열려 있고, Rate Limiting 대상에서 빠집니다. 대시보드(UC-13)는 API가 아니라 Grafana로 봅니다.
 
 12/6 1차 통합 전까지는 임시 SecurityConfig로 모든 요청을 허용하고 테스트용 회원 ID를 주입합니다. 단계별 설정은 [usecase.md의 Security 설정 단계](./usecase.md#액터와-권한)를 참고하세요.
 
@@ -92,20 +92,20 @@ flowchart LR
 | GET | `/api/items/{itemId}` | 상품 상세 조회 | 공개 | UC-05 | 임덕윤 · 12/3 |
 | POST | `/api/items` | 상품 등록 | ADMIN | UC-06 | 임덕윤 · 12/3 |
 | PATCH | `/api/items/{itemId}` | 상품 수정 | ADMIN | UC-07 | 임덕윤 · 12/3 |
-| POST | `/api/orders` | 주문 (결제 포함) | USER | UC-10, UC-11 | 임덕윤 · 12/4 |
-| GET | `/api/orders` | 내 주문 목록 조회 | USER | UC-12 | 임덕윤 · 12/4 |
-| GET | `/api/orders/{orderId}` | 주문 상세 조회 | USER(본인) · ADMIN | UC-12 | 임덕윤 · 12/4 |
-| POST | `/api/orders/{orderId}/cancel` | 주문 취소 | USER(본인) · ADMIN | UC-13 | 황동현 · 12/5 |
-| POST | `/api/items/{itemId}/reviews` | 상품 후기 작성 | USER(구매자) | UC-16 | 임덕윤 · 12/5 |
-| GET | `/api/items/{itemId}/reviews` | 상품 후기 목록 조회 | 공개 | UC-16 | 임덕윤 · 12/5 |
-| GET | `/api/reviews/{reviewId}` | 상품 후기 상세 조회 | 공개 | UC-16 | 임덕윤 · 12/5 |
-| PATCH | `/api/reviews/{reviewId}` | 상품 후기 수정 | USER(작성자) | UC-16 | 임덕윤 · 12/5 |
-| DELETE | `/api/reviews/{reviewId}` | 상품 후기 삭제 | USER(작성자) · ADMIN | UC-16 | 임덕윤 · 12/5 |
-| POST | `/api/reviews/{reviewId}/comments` | 후기 댓글 작성 | USER | UC-17 | 임덕윤 · 12/6 |
-| GET | `/api/reviews/{reviewId}/comments` | 후기 댓글 목록 조회 | 공개 | UC-17 | 임덕윤 · 12/6 |
-| PATCH | `/api/comments/{commentId}` | 후기 댓글 수정 | USER(작성자) | UC-17 | 임덕윤 · 12/6 |
-| DELETE | `/api/comments/{commentId}` | 후기 댓글 삭제 | USER(작성자) · ADMIN | UC-17 | 임덕윤 · 12/6 |
-| GET | `/api/admin/orders` | 전체 주문 조회 | ADMIN | UC-14 | 임덕윤 · 12/5 |
+| POST | `/api/orders` | 주문 (결제 포함) | USER | UC-08, UC-09 | 임덕윤 · 12/4 |
+| GET | `/api/orders` | 내 주문 목록 조회 | USER | UC-10 | 임덕윤 · 12/4 |
+| GET | `/api/orders/{orderId}` | 주문 상세 조회 | USER(본인) · ADMIN | UC-10 | 임덕윤 · 12/4 |
+| POST | `/api/orders/{orderId}/cancel` | 주문 취소 | USER(본인) · ADMIN | UC-11 | 황동현 · 12/5 |
+| POST | `/api/items/{itemId}/reviews` | 상품 후기 작성 | USER(구매자) | UC-14 | 임덕윤 · 12/5 |
+| GET | `/api/items/{itemId}/reviews` | 상품 후기 목록 조회 | 공개 | UC-14 | 임덕윤 · 12/5 |
+| GET | `/api/reviews/{reviewId}` | 상품 후기 상세 조회 | 공개 | UC-14 | 임덕윤 · 12/5 |
+| PATCH | `/api/reviews/{reviewId}` | 상품 후기 수정 | USER(작성자) | UC-14 | 임덕윤 · 12/5 |
+| DELETE | `/api/reviews/{reviewId}` | 상품 후기 삭제 | USER(작성자) · ADMIN | UC-14 | 임덕윤 · 12/5 |
+| POST | `/api/reviews/{reviewId}/comments` | 후기 댓글 작성 | USER | UC-15 | 임덕윤 · 12/6 |
+| GET | `/api/reviews/{reviewId}/comments` | 후기 댓글 목록 조회 | 공개 | UC-15 | 임덕윤 · 12/6 |
+| PATCH | `/api/comments/{commentId}` | 후기 댓글 수정 | USER(작성자) | UC-15 | 임덕윤 · 12/6 |
+| DELETE | `/api/comments/{commentId}` | 후기 댓글 삭제 | USER(작성자) · ADMIN | UC-15 | 임덕윤 · 12/6 |
+| GET | `/api/admin/orders` | 전체 주문 조회 | ADMIN | UC-12 | 임덕윤 · 12/5 |
 
 ---
 
