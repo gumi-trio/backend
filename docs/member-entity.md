@@ -4,6 +4,8 @@
 
 회원 엔티티는 12/3 회원가입(UC-01)과 로그인(UC-02)이 바로 쓰므로 12/2에 먼저 만듭니다.
 
+---
+
 ## 클래스 구조
 
 ```mermaid
@@ -40,6 +42,8 @@ classDiagram
     MemberRepository ..> Member
 ```
 
+---
+
 ## 필드
 
 | 필드 | 타입 | 컬럼 | 제약 | 설명 |
@@ -52,6 +56,8 @@ classDiagram
 | role | Role | role | NOT NULL | `USER`, `ADMIN` |
 | createdAt | LocalDateTime | created_at | NOT NULL | 가입 일시 |
 
+---
+
 ## 규칙
 
 - 이메일은 중복될 수 없습니다. 가입 전에 `existsByEmail`로 확인하고, DB 유니크 제약으로 한 번 더 막습니다.
@@ -59,6 +65,8 @@ classDiagram
 - 비밀번호는 서비스에서 BCrypt로 암호화한 뒤 엔티티에 넘깁니다. 엔티티는 평문 비밀번호를 받지 않습니다.
 - setter를 두지 않고 정적 생성 메서드 `create`로만 만듭니다.
 - 응답 DTO에 `password`를 넣지 않습니다.
+
+---
 
 ## 코드
 
@@ -140,6 +148,8 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
     boolean existsByEmail(String email);
 }
 ```
+
+---
 
 ## 쓰이는 곳
 

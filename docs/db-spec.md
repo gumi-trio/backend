@@ -2,6 +2,8 @@
 
 2026-12-02 · 임덕윤 · 관련 문서: [usecase.md](./usecase.md) · [api-spec.md](./api-spec.md) · [member-entity.md](./member-entity.md)
 
+---
+
 ## ERD
 
 테이블은 7개입니다. jpashop의 회원·상품·주문·주문상품·배송 구조에 장바구니 항목과 결제를 더했습니다.
@@ -82,6 +84,8 @@ erDiagram
     }
 ```
 
+---
+
 ## 공통 규칙
 
 | 항목 | 규칙 |
@@ -92,6 +96,8 @@ erDiagram
 | enum | `VARCHAR`에 문자열로 저장 (`@Enumerated(EnumType.STRING)`) |
 | 금액 | 원 단위 `INT` |
 | 연관관계 | 모두 지연 로딩(`LAZY`) |
+
+---
 
 ## 테이블
 
@@ -204,6 +210,8 @@ UPDATE item
 | paid_at | DATETIME | Y | | 승인 일시 |
 | canceled_at | DATETIME | Y | | 취소 일시 |
 
+---
+
 ## 상태 값
 
 ```mermaid
@@ -227,6 +235,8 @@ stateDiagram-v2
 
 배송이 `COMP`인 주문은 취소할 수 없습니다.
 
+---
+
 ## Redis
 
 | 용도 | 키 | 값 | 만료 |
@@ -238,6 +248,8 @@ stateDiagram-v2
 
 - 상품을 등록하면 목록 캐시를, 수정하면 해당 상세 캐시와 목록 캐시를 지웁니다.
 - 로그아웃하면 `refresh:{memberId}`를 지웁니다.
+
+---
 
 ## 시드 데이터
 

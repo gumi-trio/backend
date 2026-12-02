@@ -2,6 +2,8 @@
 
 2026-12-02 · 임덕윤 · 관련 문서: [usecase.md](./usecase.md) · [db-spec.md](./db-spec.md) · [member-entity.md](./member-entity.md) · [gantt-chart.md](./gantt-chart.md)
 
+---
+
 ## 공통 규칙
 
 | 항목 | 규칙 |
@@ -71,6 +73,8 @@ flowchart LR
 | 409 | `ALREADY_DELIVERED` | 배송 완료된 주문 취소 |
 | 429 | `TOO_MANY_REQUESTS` | 요청 한도 초과 |
 
+---
+
 ## API 목록
 
 | 메서드 | 경로 | 설명 | 권한 | 유스케이스 | 담당 · 구현일 |
@@ -94,6 +98,8 @@ flowchart LR
 | POST | `/api/orders/{orderId}/cancel` | 주문 취소 | USER(본인) · ADMIN | UC-13 | 임덕윤 · 12/5 |
 | GET | `/api/admin/orders` | 전체 주문 조회 | ADMIN | UC-14 | 임덕윤 · 12/6 |
 | GET | `/api/admin/dashboard/metrics` | 대시보드 지표 조회 | ADMIN | UC-15 | 황동현 · 12/7 |
+
+---
 
 ## 인증
 
@@ -203,6 +209,8 @@ Access Token 없이 Refresh Token만으로 호출합니다.
 
 응답 `200 OK` (본문 없음)
 
+---
+
 ## 회원
 
 ### GET /api/members/me
@@ -218,6 +226,8 @@ Access Token 없이 Refresh Token만으로 호출합니다.
   "role": "USER"
 }
 ```
+
+---
 
 ## 상품
 
@@ -310,6 +320,8 @@ Access Token 없이 Refresh Token만으로 호출합니다.
 
 오류: 400 `INVALID_INPUT`, 404 `ITEM_NOT_FOUND`. 수정 후 해당 상품의 상세 캐시와 목록 캐시를 비웁니다.
 
+---
+
 ## 장바구니
 
 장바구니는 본인 것만 읽고 바꿀 수 있습니다. 담을 때는 재고를 확인만 하고 차감하지 않습니다.
@@ -360,6 +372,8 @@ Access Token 없이 Refresh Token만으로 호출합니다.
 응답 `204 No Content`
 
 오류: 403 `FORBIDDEN`, 404 `CART_ITEM_NOT_FOUND`
+
+---
 
 ## 주문·결제
 
@@ -477,6 +491,8 @@ sequenceDiagram
 응답 `200 OK` (본문 없음)
 
 오류: 403 `FORBIDDEN`, 404 `ORDER_NOT_FOUND`, 409 `ALREADY_CANCELED`, 409 `ALREADY_DELIVERED`
+
+---
 
 ## 관리자
 
