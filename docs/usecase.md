@@ -104,7 +104,7 @@ flowchart LR
 | 인증 | 12/6까지 구현 · 12/8\~12/9 통합 | 임시 필터를 JWT 인증 필터로 교체. 임시 필터와 `X-Test-Member-Id` 헤더 처리는 이때 코드에서 반드시 삭제한다(남으면 헤더 하나로 누구나 다른 회원 행세를 할 수 있다). 구글 로그인(`oauth2Login`)과 성공·실패 핸들러를 연결하고, 로컬 테스트 토큰은 `POST /api/dev/token`(`local` 프로필 전용)으로 받는다. 인증·인가 오류는 `AuthenticationEntryPoint`·`AccessDeniedHandler`가 공통 오류 형식으로 쓴다. CORS는 SecurityConfig에서만 설정한다. 공개 API 외에는 인증 필요(`authenticated`) |
 | 인가 | 12/8\~12/9 통합 | URL·메서드별 USER/ADMIN 권한 규칙과 본인 확인(`@PreAuthorize`) 적용. `RoleHierarchy`(ADMIN > USER)로 관리자가 회원 기능도 쓰게 한다 |
 | 검증 | 12/9 | 비회원·USER·ADMIN 계정으로 주요 API를 호출해 401·403·200이 [API 목록](./api-spec.md#api-목록)의 권한대로 나오는지 확인하고 고친다 |
-| 배포 | 12/10\~12/13 | Docker 이미지와 Nginx로 서버에 올리고 배포 테스트를 한다. 운영 프로필은 `ddl-auto: validate`와 Flyway를 쓰고, Swagger는 Nginx Basic Auth로 막는다 |
+| 배포 | 12/10\~12/13 | Docker 이미지와 Nginx로 서버에 올리고 배포 테스트를 한다. 운영 프로필은 첫 배포 뒤 `ddl-auto: validate`를 쓰고, Swagger는 Nginx Basic Auth로 막는다 |
 
 Swagger(`/swagger-ui/**`, `/v3/api-docs/**`)는 로컬에서 토큰 없이 열어 두고, 운영에서는 Nginx Basic Auth로 관리자만 열게 한다. Prometheus 수집용 `/actuator/prometheus`는 관리 포트 8081로 분리해 운영에서는 Docker 내부망에서만 닿게 하고, Rate Limiting 대상에서도 뺀다. Prometheus가 몇 초마다 같은 IP로 수집하기 때문이다. 헬스체크 `/actuator/health`는 공개한다.
 
