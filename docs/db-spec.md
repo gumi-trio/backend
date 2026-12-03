@@ -120,7 +120,7 @@ erDiagram
 | 금액 | 원 단위 `INT` |
 | 일시 | `TIMESTAMP` (시간대 없음, Java `LocalDateTime`과 대응) |
 | 연관관계 | 모두 지연 로딩(`LAZY`) |
-| 스키마 | Flyway 마이그레이션(`src/main/resources/db/migration`)으로 관리. 운영은 `ddl-auto: validate`이고 `create`는 쓰지 않음. 마이그레이션이 늦으면 첫 배포만 `update`로 띄운 뒤 `validate`로 바꿈 |
+| 스키마 | 엔티티로 Hibernate가 만듦(`ddl-auto`). 로컬은 `update`. 운영은 첫 배포만 `update`로 띄워 테이블을 만든 뒤 `validate`로 바꿈. `create`는 쓰지 않음 |
 | 개발 데이터 | `InitDb`는 `local` 프로필에서만 실행 |
 | 유니크 충돌 | 동시 요청이 유니크 제약(이메일, 구글 계정, 후기)에 걸리면 `DataIntegrityViolationException`을 409로 바꿔 돌려줌 |
 
