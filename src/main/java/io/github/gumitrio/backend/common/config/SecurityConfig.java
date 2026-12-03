@@ -1,7 +1,10 @@
 package io.github.gumitrio.backend.common.config;
 
+import io.github.gumitrio.backend.common.security.TestMemberIdFilter;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -9,10 +12,14 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration
 @EnableWebSecurity
+@RequiredArgsConstructor
 public class SecurityConfig {
+
+    private final Environment environment; // local 실험용 환경 구분
 
     @Bean
     public PasswordEncoder passwordEncoder(){
@@ -30,8 +37,14 @@ public class SecurityConfig {
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 ) // JWT로 인해 사용자의 상태를 Session에 저장하지 않음
                 .authorizeHttpRequests(auth -> auth
-                        .anyRequest().permitAll() // 임시 설정, 모두 허가
+                        .anyRequest().permitAll() // TODO: 임시 설정, 모두 허가, 통합(12/8~9) 때 권한 교체 예정
                 );
+
+        // TODO: 통합(12/8~9) 때 삭제
+        if(environment.matchesProfiles("local")){
+            http.addFilterBefore(new TestMemberIdFilter(),
+                                UsernamePasswordAuthenticationFilter.class);
+        } // 실험용 로컬 환경일때만 임시적으로 테스트용 인증 필터를 기본 로그인 필터보다 먼저 실행되도록 체인에 끼워넣음
 
         return http.build();
     }
