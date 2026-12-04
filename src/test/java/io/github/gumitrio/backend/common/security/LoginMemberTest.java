@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -32,7 +33,7 @@ class LoginMemberTest {
     @RestController
     static class TestController {
         // 필터 체인(TestMemberIdFilter)이 SecurityContext에 저장한 회원 ID를
-        // LoginMemberArgumentResolver가 꺼내 넣어 준 값(memberId 또는 null)을 그대로 응답으로 돌려줌
+        // LoginMemberArgumentResolver가 꺼내 넣어 준 memberId를 그대로 응답으로 돌려줌 (회원 ID가 없으면 리졸버가 401을 던져 여기까지 오지 않음)
         @GetMapping(URL)
         Long loginMember(@LoginMember Long memberId) {
             return memberId;
@@ -52,26 +53,26 @@ class LoginMemberTest {
     }
 
     @Test
-    @DisplayName("헤더가 없으면 null이 들어온다")
+    @DisplayName("헤더가 없으면 401 INVALID_TOKEN")
     void noHeader() throws Exception {
         mockMvc.perform(get(URL))
-                .andExpect(status().isOk())
-                .andExpect(content().string(""));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
     }
 
     @Test
-    @DisplayName("헤더 값이 숫자가 아니면 500 없이 null이 들어온다")
+    @DisplayName("헤더 값이 숫자가 아니면 500 없이 401 INVALID_TOKEN")
     void invalidHeader() throws Exception {
         mockMvc.perform(get(URL).header(HEADER, "abc"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(""));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
     }
 
     @Test
-    @DisplayName("쿼리 파라미터로는 회원 ID를 넣을 수 없다")
+    @DisplayName("쿼리 파라미터로는 회원 ID를 넣을 수 없다 (401 INVALID_TOKEN)")
     void queryParamIgnored() throws Exception {
         mockMvc.perform(get(URL).param("memberId", "5"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(""));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_TOKEN"));
     }
 }

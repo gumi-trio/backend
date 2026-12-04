@@ -1,5 +1,7 @@
 package io.github.gumitrio.backend.common.security;
 
+import io.github.gumitrio.backend.common.constants.ErrorCode;
+import io.github.gumitrio.backend.common.exception.BusinessException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.MethodParameter;
 import org.springframework.security.core.Authentication;
@@ -19,24 +21,20 @@ public class LoginMemberArgumentResolver implements HandlerMethodArgumentResolve
         return hasLoginMemberAnnotation && isLong;
     }
 
+    // @LoginMember를 쓰는 API는 모두 로그인이 필요하므로, 회원 ID가 없으면 null을 넘기지 않고 401로 막는다
     @Override
-    public @Nullable Object resolveArgument(MethodParameter parameter,
-                                            @Nullable ModelAndViewContainer mavContainer,
-                                            NativeWebRequest webRequest,
-                                            @Nullable WebDataBinderFactory binderFactory) {
+    public Object resolveArgument(MethodParameter parameter,
+                                  @Nullable ModelAndViewContainer mavContainer,
+                                  NativeWebRequest webRequest,
+                                  @Nullable WebDataBinderFactory binderFactory) {
 
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
-        if(authentication == null){
-            return null;
-        }
-
-        Object principal = authentication.getPrincipal();
-
-        if(principal instanceof Long memberId){
+        // 인증 객체가 없거나 principal이 회원 ID(Long)가 아니면(예: 비회원의 "anonymousUser") 401
+        if (authentication != null && authentication.getPrincipal() instanceof Long memberId) {
             return memberId;
         }
 
-        return null;
+        throw new BusinessException(ErrorCode.INVALID_TOKEN);
     }
 }
