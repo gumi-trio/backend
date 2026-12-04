@@ -1,10 +1,12 @@
 package io.github.gumitrio.backend.auth.service;
 
+import io.github.gumitrio.backend.auth.dto.LoginRequest;
 import io.github.gumitrio.backend.auth.dto.SignupRequest;
 import io.github.gumitrio.backend.auth.dto.SignupResponse;
 import io.github.gumitrio.backend.common.constants.ErrorCode;
 import io.github.gumitrio.backend.common.exception.BusinessException;
 import io.github.gumitrio.backend.member.domain.Member;
+import io.github.gumitrio.backend.member.domain.Provider;
 import io.github.gumitrio.backend.member.repository.MemberRepository;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -37,5 +39,18 @@ public class AuthService {
         }
 
         return SignupResponse.from(member); // 필요한 값(ID)만 응답 DTO로 변환
+    }
+
+    // 실패 이유(이메일 없음, 구글 회원, 비밀번호 틀림)를 구분하지 않고 모두 LOGIN_FAILED: 가입 여부가 드러나지 않게
+    @Transactional(readOnly = true)
+    public Member authenticate(LoginRequest request) {
+        Member member = memberRepository.findByEmail(request.email()).orElse(null);
+
+        if(member == null) throw new BusinessException(ErrorCode.LOGIN_FAILED); // DB에 존재하지 않음
+        if(member.getProvider() != Provider.LOCAL) throw new BusinessException(ErrorCode.LOGIN_FAILED); // 이메일 로그인은 LOCAL 회원 전용. 구글 가입 회원은 비밀번호가 없으므로 막음
+        if (!passwordEncoder.matches(request.password(), member.getPassword())) { // 평문, 해시로 검사, 평문은 사용자 입력한 비밀번호, 해시는 DB에 저장된 BCrypt 해시
+            throw new BusinessException(ErrorCode.LOGIN_FAILED);
+        }
+        return member;
     }
 }
