@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import java.net.URI;
 
 @RestController
-@RequestMapping("/api/items/")
+@RequestMapping("/api/items")
 @RequiredArgsConstructor
 public class ItemController {
     private final ItemService itemService;
