@@ -27,7 +27,7 @@ public class Book extends Item {
     }
 
     public void updateBookInfo(String author, String isbn) {
-        if (author != null) this.author = author;
-        if (isbn != null) this.isbn = isbn;
+        if (author != null && !author.isBlank()) this.author = author;
+        if (isbn != null && !isbn.isBlank()) this.isbn = isbn;
     }
 }

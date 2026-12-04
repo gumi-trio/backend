@@ -26,7 +26,7 @@ public class Album extends Item {
     }
 
     public void updateAlbumInfo(String artist, String etc) {
-        if (artist != null) this.artist = artist;
-        if (etc != null) this.etc = etc;
+        if (artist != null && !artist.isBlank()) this.artist = artist;
+        if (etc != null && !etc.isBlank()) this.etc = etc;
     }
 }

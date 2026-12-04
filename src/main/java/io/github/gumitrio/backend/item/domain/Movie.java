@@ -27,7 +27,7 @@ public class Movie extends Item {
     }
 
     public void updateMovieInfo(String director, String actor) {
-        if (director != null) this.director = director;
-        if (actor != null) this.actor = actor;
+        if (director != null && !director.isBlank()) this.director = director;
+        if (actor != null && !actor.isBlank()) this.actor = actor;
     }
 }
