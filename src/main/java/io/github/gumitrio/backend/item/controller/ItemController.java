@@ -35,6 +35,6 @@ public class ItemController {
     @PostMapping
     public ResponseEntity<ItemCreateResponse> createItem(@Valid @RequestBody ItemCreateRequest request) {
         ItemCreateResponse response = itemService.createItem(request);
-        return ResponseEntity.created(URI.create("/api/items" + response.itemId())).body(response);
+        return ResponseEntity.created(URI.create("/api/items/" + response.itemId())).body(response);
     }
 }
