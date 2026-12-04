@@ -48,4 +48,13 @@ public abstract class Item {
         this.price = price;
         this.stockQuantity = stockQuantity;
     }
+
+    public void update(String name, Integer price, Integer stockQuantity) {
+        if (price != null && price < 0) throw new IllegalArgumentException("가격은 0 이상이어야 합니다.");
+        if (stockQuantity != null && stockQuantity < 0) throw new IllegalArgumentException("재고는 0 이상이어야 합니다.");
+
+        if (name != null) this.name = name;
+        if (price != null) this.price = price;
+        if (stockQuantity != null) this.stockQuantity = stockQuantity;
+    }
 }

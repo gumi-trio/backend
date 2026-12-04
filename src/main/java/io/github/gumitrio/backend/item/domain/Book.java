@@ -6,8 +6,10 @@ import jakarta.persistence.Entity;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
+@DynamicUpdate
 @DiscriminatorValue("BOOK")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -22,5 +24,10 @@ public class Book extends Item {
         super(name, price, stockQuantity);
         this.author = author;
         this.isbn = isbn;
+    }
+
+    public void updateBookInfo(String author, String isbn) {
+        if (author != null) this.author = author;
+        if (isbn != null) this.isbn = isbn;
     }
 }

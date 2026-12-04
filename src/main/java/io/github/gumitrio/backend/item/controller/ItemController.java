@@ -1,10 +1,7 @@
 package io.github.gumitrio.backend.item.controller;
 
 import io.github.gumitrio.backend.common.dto.PageResponse;
-import io.github.gumitrio.backend.item.dto.ItemCreateRequest;
-import io.github.gumitrio.backend.item.dto.ItemCreateResponse;
-import io.github.gumitrio.backend.item.dto.ItemResponse;
-import io.github.gumitrio.backend.item.dto.ItemSummaryResponse;
+import io.github.gumitrio.backend.item.dto.*;
 import io.github.gumitrio.backend.item.service.ItemService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -36,5 +33,11 @@ public class ItemController {
     public ResponseEntity<ItemCreateResponse> createItem(@Valid @RequestBody ItemCreateRequest request) {
         ItemCreateResponse response = itemService.createItem(request);
         return ResponseEntity.created(URI.create("/api/items/" + response.itemId())).body(response);
+    }
+
+    @PatchMapping("/{itemId}")
+    public ResponseEntity<Void> updateItem(@PathVariable Long itemId, @Valid @RequestBody ItemUpdateRequest request) {
+        itemService.updateItem(itemId, request);
+        return ResponseEntity.ok().build();
     }
 }

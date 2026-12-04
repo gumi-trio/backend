@@ -6,8 +6,10 @@ import jakarta.persistence.Entity;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
+@DynamicUpdate
 @DiscriminatorValue("MOVIE")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -22,5 +24,10 @@ public class Movie extends Item {
         super(name, price, stockQuantity);
         this.director = director;
         this.actor = actor;
+    }
+
+    public void updateMovieInfo(String director, String actor) {
+        if (director != null) this.director = director;
+        if (actor != null) this.actor = actor;
     }
 }
