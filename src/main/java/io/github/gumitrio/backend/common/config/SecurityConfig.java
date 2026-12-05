@@ -1,7 +1,10 @@
 package io.github.gumitrio.backend.common.config;
 
+import io.github.gumitrio.backend.common.filter.RateLimitFilter;
+import io.github.gumitrio.backend.common.security.ErrorResponseWriter;
 import io.github.gumitrio.backend.common.security.TestMemberIdFilter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -12,10 +15,13 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import tools.jackson.databind.json.JsonMapper;
 
 @Configuration
 @EnableWebSecurity
+@EnableConfigurationProperties(RateLimitProperties.class)
 @RequiredArgsConstructor
 public class SecurityConfig {
 
@@ -27,7 +33,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception{
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, RateLimitProperties rateLimitProperties,
+                                                   ErrorResponseWriter errorResponseWriter) throws Exception{
         http
                 .csrf(AbstractHttpConfigurer::disable) // 향후 JWT 기반 개발을 하기에 Spring Security이 세션 기반에 적용하는 CSRF 토큰 검증을 비활성화, 서버에서 사용자 정보를 세션에 저장하지 않는 Stateless를 유지하기 위해
                 .formLogin(AbstractHttpConfigurer::disable) // 스프링 기본 제공 HTML 로그인 페이지 비활성화, Front나 JSON을 통해 요청을 보내도록
@@ -39,6 +46,11 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .anyRequest().permitAll() // TODO: 임시 설정, 모두 허가, 통합(12/8~9) 때 권한 교체 예정
                 );
+
+        // ip별 요청 수 제한 추가
+        http
+                .addFilterBefore(new RateLimitFilter(rateLimitProperties, errorResponseWriter),
+                AuthorizationFilter.class);
 
         // TODO: 통합(12/8~9) 때 삭제
         if(environment.matchesProfiles("local")){

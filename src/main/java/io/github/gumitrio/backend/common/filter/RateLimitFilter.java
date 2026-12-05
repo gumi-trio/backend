@@ -7,6 +7,7 @@ import io.github.bucket4j.ConsumptionProbe;
 import io.github.gumitrio.backend.common.config.RateLimitProperties;
 import io.github.gumitrio.backend.common.constants.ErrorCode;
 import io.github.gumitrio.backend.common.dto.ApiResponse;
+import io.github.gumitrio.backend.common.security.ErrorResponseWriter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,14 +29,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
     //application.yaml에서 설정한 값 불러온다
     private final RateLimitProperties properties;
     //응답 본문을 json으로 변환
-    private final JsonMapper jsonMapper;
+    private final ErrorResponseWriter errorResponseWriter;
     //ip별 패킷을 보관
     private Cache<String, Bucket> buckets;
 
     //인메모리용 Caffeine 캐시생성
-    public RateLimitFilter(RateLimitProperties properties, JsonMapper jsonMapper){
+    public RateLimitFilter(RateLimitProperties properties,  ErrorResponseWriter errorResponseWriter){
         this.properties = properties;
-        this.jsonMapper = jsonMapper;
+        this.errorResponseWriter = errorResponseWriter;
         this.buckets = Caffeine.newBuilder()
                 //마지막 접근 후 2분후 요청이 없는 경우 IP항목을 비운ㄷ나.
                 .expireAfterAccess(properties.period().multipliedBy(2))
@@ -72,7 +73,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         //막는 경우
         long retryAfter = TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill())+1;
         response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfter));
-        writeTooManyRequest(response);
+        errorResponseWriter.write(response, ErrorCode.TOO_MANY_REQUESTS);
     }
 
     //버킷 생성 규칙
@@ -86,12 +87,5 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 ;
     }
 
-    //너무 많은 요청이 오는 경우때 응답할 429 응답을 직접 쓴다. -> filter라서 dispatcher sevlet전에 실행해서
-    private void writeTooManyRequest(HttpServletResponse response) throws IOException {
-        ErrorCode code = ErrorCode.TOO_MANY_REQUESTS;
-        response.setStatus(code.getStatus().value());
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        jsonMapper.writeValue(response.getWriter(), ApiResponse.fail(code, code.getDescription()));
-    }
+
 }
