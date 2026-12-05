@@ -38,7 +38,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         this.properties = properties;
         this.errorResponseWriter = errorResponseWriter;
         this.buckets = Caffeine.newBuilder()
-                //마지막 접근 후 2분후 요청이 없는 경우 IP항목을 비운ㄷ나.
+                //마지막 접근 후 2분후 요청이 없는 경우 IP항목을 비운다.
                 .expireAfterAccess(properties.period().multipliedBy(2))
                 .maximumSize(100_000)
                 .build()
