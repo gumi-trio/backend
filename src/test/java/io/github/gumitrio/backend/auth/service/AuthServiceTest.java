@@ -1,7 +1,6 @@
 package io.github.gumitrio.backend.auth.service;
 
 import io.github.gumitrio.backend.auth.dto.LoginRequest;
-import io.github.gumitrio.backend.auth.dto.LoginResponse;
 import io.github.gumitrio.backend.auth.dto.SignupRequest;
 import io.github.gumitrio.backend.auth.dto.SignupResponse;
 import io.github.gumitrio.backend.common.constants.ErrorCode;
@@ -50,8 +49,11 @@ class AuthServiceTest {
     @Mock
     JwtProvider jwtProvider; // 가짜 토큰 발급기: 로그인 테스트에서 발급 결과를 정함
 
+    @Mock
+    RefreshTokenService refreshTokenService; // 가짜 Refresh Token 발급기: DB 없이 원문만 돌려줌
+
     @InjectMocks
-    AuthService authService; // 위 세 가짜를 생성자로 주입받은 진짜 AuthService
+    AuthService authService; // 위 가짜들을 생성자로 주입받은 진짜 AuthService
 
     private static final String EMAIL = "user@example.com";
     private static final String RAW_PASSWORD = "password1234";
@@ -190,7 +192,7 @@ class AuthServiceTest {
         private final LoginRequest request = new LoginRequest(EMAIL, RAW_PASSWORD);
 
         @Test
-        @DisplayName("성공: 회원 ID와 회원의 실제 권한으로 토큰을 만들고 만료 시간(초)을 함께 돌려준다")
+        @DisplayName("성공: 회원의 실제 권한으로 Access Token을, 같은 회원으로 Refresh Token을 발급한다")
         void success() {
             Member admin = Member.createLocal(EMAIL, HASHED_PASSWORD, "관리자", null);
             ReflectionTestUtils.setField(admin, "id", 9L);
@@ -199,11 +201,13 @@ class AuthServiceTest {
             given(passwordEncoder.matches(RAW_PASSWORD, HASHED_PASSWORD)).willReturn(true);
             given(jwtProvider.createAccessToken(9L, Role.ADMIN)).willReturn("access-token");
             given(jwtProvider.getExpiresInSeconds()).willReturn(1800L);
+            given(refreshTokenService.issue(admin)).willReturn("raw-refresh-token");
 
-            LoginResponse response = authService.jwtLogin(request);
+            LoginResult result = authService.jwtLogin(request);
 
-            assertThat(response.accessToken()).isEqualTo("access-token");
-            assertThat(response.expiresIn()).isEqualTo(1800L);
+            assertThat(result.response().accessToken()).isEqualTo("access-token");
+            assertThat(result.response().expiresIn()).isEqualTo(1800L);
+            assertThat(result.refreshToken()).isEqualTo("raw-refresh-token"); // 쿠키로 나갈 원문
         }
 
         @Test
@@ -218,6 +222,7 @@ class AuthServiceTest {
                     .extracting("errorCode").isEqualTo(ErrorCode.LOGIN_FAILED);
 
             verify(jwtProvider, never()).createAccessToken(anyLong(), any());
+            verify(refreshTokenService, never()).issue(any()); // 실패하면 Refresh Token도 DB에 만들지 않음
         }
     }
 }

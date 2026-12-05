@@ -22,6 +22,7 @@ public class AuthService {
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
+    private final RefreshTokenService refreshTokenService;
 
     @Transactional
     public SignupResponse signup(SignupRequest request){
@@ -57,10 +58,18 @@ public class AuthService {
         return member;
     }
 
-    @Transactional(readOnly = true)
-    public LoginResponse jwtLogin(LoginRequest request){
+    // 이메일 로그인: Access Token(본문) + Refresh Token(쿠키용 원문)을 함께 발급
+    @Transactional // DB에 Refresh Token을 저장해야 하므로 readOnly = true 제거 필수
+    public LoginResult jwtLogin(LoginRequest request) {
         Member member = authenticate(request);
         String accessToken = jwtProvider.createAccessToken(member.getId(), member.getRole());
-        return new LoginResponse(accessToken, jwtProvider.getExpiresInSeconds());
+        String refreshToken = refreshTokenService.issue(member); // DB에는 해시만 저장, 원문은 쿠키로
+
+        LoginResponse response = new LoginResponse(
+                accessToken,
+                jwtProvider.getExpiresInSeconds() // Access Token 만료까지 남은 초(1800)
+        );
+
+        return new LoginResult(response, refreshToken);
     }
 }

@@ -5,13 +5,17 @@ import io.github.gumitrio.backend.auth.dto.LoginResponse;
 import io.github.gumitrio.backend.auth.dto.SignupRequest;
 import io.github.gumitrio.backend.auth.dto.SignupResponse;
 import io.github.gumitrio.backend.auth.service.AuthService;
+import io.github.gumitrio.backend.auth.service.LoginResult;
+import io.github.gumitrio.backend.auth.support.RefreshTokenCookieFactory;
 import io.github.gumitrio.backend.common.config.SecurityConfig;
 import io.github.gumitrio.backend.common.constants.ErrorCode;
 import io.github.gumitrio.backend.common.exception.BusinessException;
+import io.github.gumitrio.backend.common.security.jwt.JwtProperties;
 import io.github.gumitrio.backend.common.security.jwt.JwtProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -23,6 +27,9 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -31,7 +38,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * AuthService는 가짜(MockitoBean)로 둔다. DB가 필요 없다.
  */
 @WebMvcTest(AuthController.class) // 웹 계층(컨트롤러, ControllerAdvice, MVC 설정)만 띄움
-@Import(SecurityConfig.class)      // @WebMvcTest는 우리 SecurityConfig를 스캔하지 않으므로 직접 등록 (없으면 기본 보안이 POST를 막음)
+@Import({SecurityConfig.class,     // @WebMvcTest는 우리 SecurityConfig를 스캔하지 않으므로 직접 등록 (없으면 기본 보안이 POST를 막음)
+        RefreshTokenCookieFactory.class}) // 진짜 쿠키 팩토리를 써서 Set-Cookie 속성까지 확인
+@EnableConfigurationProperties(JwtProperties.class) // 쿠키 팩토리가 쓰는 설정값(14일). @WebMvcTest는 설정값 빈을 스캔하지 않으므로 직접 켬
 class AuthControllerTest {
 
     private static final String SIGNUP_URL = "/api/auth/signup";
@@ -141,9 +150,10 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("로그인 성공: 200과 accessToken, expiresIn")
+    @DisplayName("로그인 성공: 200, 본문에 accessToken·expiresIn, 쿠키에 Refresh Token (본문에는 Refresh Token 없음)")
     void loginSuccess() throws Exception {
-        given(authService.jwtLogin(any(LoginRequest.class))).willReturn(new LoginResponse("access-token", 1800L));
+        given(authService.jwtLogin(any(LoginRequest.class)))
+                .willReturn(new LoginResult(new LoginResponse("access-token", 1800L), "raw-refresh-token"));
 
         mockMvc.perform(post(LOGIN_URL)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -152,7 +162,15 @@ class AuthControllerTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("access-token"))
-                .andExpect(jsonPath("$.expiresIn").value(1800));
+                .andExpect(jsonPath("$.expiresIn").value(1800))
+                .andExpect(jsonPath("$.refreshToken").doesNotExist()) // 자바스크립트가 읽는 본문에는 넣지 않음
+                .andExpect(header().string("Set-Cookie", allOf(          // 명세의 쿠키 속성 그대로
+                        containsString("refresh_token=raw-refresh-token"),
+                        containsString("Path=/api/auth"),
+                        containsString("Max-Age=1209600"),               // 14일
+                        containsString("Secure"),
+                        containsString("HttpOnly"),
+                        containsString("SameSite=Strict"))));
     }
 
     @Test
