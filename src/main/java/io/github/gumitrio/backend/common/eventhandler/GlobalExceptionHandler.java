@@ -3,6 +3,7 @@ package io.github.gumitrio.backend.common.eventhandler;
 import io.github.gumitrio.backend.common.constants.ErrorCode;
 import io.github.gumitrio.backend.common.dto.ApiResponse;
 import io.github.gumitrio.backend.common.exception.BusinessException;
+import io.github.gumitrio.backend.order.exception.PaymentFailedException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
@@ -12,6 +13,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(PaymentFailedException.class)
+    public ResponseEntity<ApiResponse<Void>> handlePaymentFailed(PaymentFailedException exception) {
+        ErrorCode code = exception.getErrorCode();
+        return ResponseEntity
+                .status(code.getStatus())
+                .body(ApiResponse.fail(code, exception.getMessage(), exception.getOrderId()));
+    }
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponse<Void>> handleBusinessException(BusinessException exception) {
