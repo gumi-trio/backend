@@ -21,3 +21,4 @@ management:
 app:
   jwt:
     access-token-expiration: 30m    # 명세: Access Token 30분
+    refresh-token-expiration: 14d   # 명세: Refresh Token 14일
