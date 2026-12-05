@@ -1,5 +1,7 @@
 package io.github.gumitrio.backend.auth.controller;
 
+import io.github.gumitrio.backend.auth.dto.LoginRequest;
+import io.github.gumitrio.backend.auth.dto.LoginResponse;
 import io.github.gumitrio.backend.auth.dto.SignupRequest;
 import io.github.gumitrio.backend.auth.dto.SignupResponse;
 import io.github.gumitrio.backend.auth.service.AuthService;
@@ -33,6 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AuthControllerTest {
 
     private static final String SIGNUP_URL = "/api/auth/signup";
+    private static final String LOGIN_URL = "/api/auth/login";
 
     @Autowired
     MockMvc mockMvc;
@@ -135,5 +138,49 @@ class AuthControllerTest {
                         .content("{\"email\": "))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+    }
+
+    @Test
+    @DisplayName("로그인 성공: 200과 accessToken, expiresIn")
+    void loginSuccess() throws Exception {
+        given(authService.jwtLogin(any(LoginRequest.class))).willReturn(new LoginResponse("access-token", 1800L));
+
+        mockMvc.perform(post(LOGIN_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"user@example.com","password":"password1234"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").value("access-token"))
+                .andExpect(jsonPath("$.expiresIn").value(1800));
+    }
+
+    @Test
+    @DisplayName("로그인 실패: 401 LOGIN_FAILED")
+    void loginFailed() throws Exception {
+        given(authService.jwtLogin(any(LoginRequest.class)))
+                .willThrow(new BusinessException(ErrorCode.LOGIN_FAILED));
+
+        mockMvc.perform(post(LOGIN_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"user@example.com","password":"wrong-password"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("LOGIN_FAILED"));
+    }
+
+    @Test
+    @DisplayName("로그인 비밀번호가 비어 있으면: 400 INVALID_INPUT, 서비스는 호출되지 않는다")
+    void loginBlankPassword() throws Exception {
+        mockMvc.perform(post(LOGIN_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"user@example.com","password":""}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+
+        verify(authService, never()).jwtLogin(any());
     }
 }
