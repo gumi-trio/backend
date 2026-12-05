@@ -6,6 +6,7 @@ import io.github.gumitrio.backend.auth.service.AuthService;
 import io.github.gumitrio.backend.common.config.SecurityConfig;
 import io.github.gumitrio.backend.common.constants.ErrorCode;
 import io.github.gumitrio.backend.common.exception.BusinessException;
+import io.github.gumitrio.backend.common.security.jwt.JwtProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +39,9 @@ class AuthControllerTest {
 
     @MockitoBean
     AuthService authService; // 컨트롤러가 주입받을 서비스를 가짜로 교체
+
+    @MockitoBean
+    JwtProvider jwtProvider; // SecurityConfig가 JWT 필터를 만들 때 필요. @WebMvcTest는 이 빈을 띄우지 않으므로 가짜로 넣음 (이 테스트는 토큰을 쓰지 않음)
 
     @Test
     @DisplayName("회원가입 성공: 201과 회원 ID")
