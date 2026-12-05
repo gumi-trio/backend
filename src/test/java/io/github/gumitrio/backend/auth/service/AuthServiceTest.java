@@ -1,8 +1,10 @@
 package io.github.gumitrio.backend.auth.service;
 
+import io.github.gumitrio.backend.auth.domain.RefreshToken;
 import io.github.gumitrio.backend.auth.dto.LoginRequest;
 import io.github.gumitrio.backend.auth.dto.SignupRequest;
 import io.github.gumitrio.backend.auth.dto.SignupResponse;
+import io.github.gumitrio.backend.auth.repository.RefreshTokenRepository;
 import io.github.gumitrio.backend.common.constants.ErrorCode;
 import io.github.gumitrio.backend.common.exception.BusinessException;
 import io.github.gumitrio.backend.common.security.jwt.JwtProvider;
@@ -22,6 +24,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,6 +54,9 @@ class AuthServiceTest {
 
     @Mock
     RefreshTokenService refreshTokenService; // 가짜 Refresh Token 발급기: DB 없이 원문만 돌려줌
+
+    @Mock
+    RefreshTokenRepository refreshTokenRepository; // 가짜 토큰 저장소: 재발급 테스트에서 조회·폐기 결과를 정함
 
     @InjectMocks
     AuthService authService; // 위 가짜들을 생성자로 주입받은 진짜 AuthService
@@ -223,6 +229,115 @@ class AuthServiceTest {
 
             verify(jwtProvider, never()).createAccessToken(anyLong(), any());
             verify(refreshTokenService, never()).issue(any()); // 실패하면 Refresh Token도 DB에 만들지 않음
+        }
+    }
+
+    @Nested
+    @DisplayName("토큰 재발급(rotation)")
+    class Refresh {
+
+        private static final String RAW = "raw-refresh-token";
+        private static final Long MEMBER_ID = 7L;
+        private static final Long TOKEN_ID = 100L;
+
+        private Member member() {
+            Member member = Member.createLocal(EMAIL, HASHED_PASSWORD, "홍길동", null);
+            ReflectionTestUtils.setField(member, "id", MEMBER_ID);
+            return member;
+        }
+
+        // 저장된 토큰을 흉내 냄. revoked·만료 시각을 테스트마다 정함
+        private RefreshToken storedToken(Member member, boolean revoked, LocalDateTime expiresAt) {
+            RefreshToken token = RefreshToken.issue(member, RefreshTokenService.hash(RAW), expiresAt);
+            ReflectionTestUtils.setField(token, "id", TOKEN_ID);
+            ReflectionTestUtils.setField(token, "revoked", revoked);
+            return token;
+        }
+
+        private void givenStored(RefreshToken token) {
+            given(refreshTokenRepository.findByTokenHash(RefreshTokenService.hash(RAW))).willReturn(Optional.of(token));
+        }
+
+        @Test
+        @DisplayName("성공: 기존 토큰을 폐기하고 새 Access Token과 새 Refresh Token을 발급한다")
+        void success() {
+            Member member = member();
+            givenStored(storedToken(member, false, LocalDateTime.now().plusDays(14)));
+            given(refreshTokenRepository.revokeIfActive(TOKEN_ID)).willReturn(1); // 이 요청이 폐기에 성공
+            given(memberRepository.findById(MEMBER_ID)).willReturn(Optional.of(member));
+            given(jwtProvider.createAccessToken(MEMBER_ID, Role.USER)).willReturn("new-access-token");
+            given(jwtProvider.getExpiresInSeconds()).willReturn(1800L);
+            given(refreshTokenService.issue(member)).willReturn("new-raw-refresh-token");
+
+            LoginResult result = authService.refresh(RAW);
+
+            assertThat(result.response().accessToken()).isEqualTo("new-access-token");
+            assertThat(result.refreshToken()).isEqualTo("new-raw-refresh-token");
+            verify(refreshTokenRepository).revokeIfActive(TOKEN_ID);
+            verify(refreshTokenRepository, never()).revokeAllByMemberId(anyLong());
+        }
+
+        @Test
+        @DisplayName("쿠키가 없으면(null·빈 값) INVALID_REFRESH_TOKEN, DB를 조회하지 않는다")
+        void noCookie() {
+            assertThatThrownBy(() -> authService.refresh(null))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.INVALID_REFRESH_TOKEN);
+            assertThatThrownBy(() -> authService.refresh(" "))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.INVALID_REFRESH_TOKEN);
+
+            verify(refreshTokenRepository, never()).findByTokenHash(anyString());
+        }
+
+        @Test
+        @DisplayName("DB에 없는 토큰이면 INVALID_REFRESH_TOKEN")
+        void notFound() {
+            given(refreshTokenRepository.findByTokenHash(anyString())).willReturn(Optional.empty());
+
+            assertThatThrownBy(() -> authService.refresh(RAW))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.INVALID_REFRESH_TOKEN);
+        }
+
+        @Test
+        @DisplayName("이미 폐기된 토큰이면(재사용) 그 회원 토큰을 전부 폐기하고 REFRESH_TOKEN_REUSED")
+        void reused() {
+            givenStored(storedToken(member(), true, LocalDateTime.now().plusDays(14)));
+
+            assertThatThrownBy(() -> authService.refresh(RAW))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.REFRESH_TOKEN_REUSED);
+
+            verify(refreshTokenRepository).revokeAllByMemberId(MEMBER_ID);
+            verify(refreshTokenService, never()).issue(any()); // 새 토큰은 발급하지 않음
+        }
+
+        @Test
+        @DisplayName("만료된 토큰이면 INVALID_REFRESH_TOKEN, 폐기·발급하지 않는다")
+        void expired() {
+            givenStored(storedToken(member(), false, LocalDateTime.now().minusMinutes(1)));
+
+            assertThatThrownBy(() -> authService.refresh(RAW))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.INVALID_REFRESH_TOKEN);
+
+            verify(refreshTokenRepository, never()).revokeIfActive(anyLong());
+            verify(refreshTokenService, never()).issue(any());
+        }
+
+        @Test
+        @DisplayName("폐기 UPDATE가 0행이면(동시 요청이 먼저 폐기) 재사용으로 보고 전부 폐기, REFRESH_TOKEN_REUSED")
+        void concurrentRefresh() {
+            givenStored(storedToken(member(), false, LocalDateTime.now().plusDays(14)));
+            given(refreshTokenRepository.revokeIfActive(TOKEN_ID)).willReturn(0); // 다른 요청이 먼저 폐기함
+
+            assertThatThrownBy(() -> authService.refresh(RAW))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.REFRESH_TOKEN_REUSED);
+
+            verify(refreshTokenRepository).revokeAllByMemberId(MEMBER_ID);
+            verify(refreshTokenService, never()).issue(any());
         }
     }
 }

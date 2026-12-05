@@ -12,6 +12,7 @@ import io.github.gumitrio.backend.common.constants.ErrorCode;
 import io.github.gumitrio.backend.common.exception.BusinessException;
 import io.github.gumitrio.backend.common.security.jwt.JwtProperties;
 import io.github.gumitrio.backend.common.security.jwt.JwtProvider;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +46,7 @@ class AuthControllerTest {
 
     private static final String SIGNUP_URL = "/api/auth/signup";
     private static final String LOGIN_URL = "/api/auth/login";
+    private static final String REFRESH_URL = "/api/auth/refresh";
 
     @Autowired
     MockMvc mockMvc;
@@ -200,5 +202,47 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
 
         verify(authService, never()).jwtLogin(any());
+    }
+
+    @Test
+    @DisplayName("재발급 성공: 쿠키 값을 서비스에 넘기고, 새 Access Token은 본문으로, 새 Refresh Token은 쿠키로")
+    void refreshSuccess() throws Exception {
+        given(authService.refresh("old-refresh-token"))
+                .willReturn(new LoginResult(new LoginResponse("new-access-token", 1800L), "new-refresh-token"));
+
+        mockMvc.perform(post(REFRESH_URL)
+                        .cookie(new Cookie("refresh_token", "old-refresh-token"))) // 요청 본문 없이 쿠키만
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").value("new-access-token"))
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andExpect(header().string("Set-Cookie", allOf(
+                        containsString("refresh_token=new-refresh-token"),
+                        containsString("Path=/api/auth"),
+                        containsString("HttpOnly"),
+                        containsString("SameSite=Strict"))));
+    }
+
+    @Test
+    @DisplayName("쿠키 없이 재발급: 스프링 기본 400이 아니라 서비스가 판단한 401 INVALID_REFRESH_TOKEN")
+    void refreshWithoutCookie() throws Exception {
+        given(authService.refresh(null)) // required = false라 쿠키가 없으면 null이 넘어옴
+                .willThrow(new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN));
+
+        mockMvc.perform(post(REFRESH_URL))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_REFRESH_TOKEN"));
+    }
+
+    @Test
+    @DisplayName("재사용된 토큰: 401 REFRESH_TOKEN_REUSED, 새 쿠키를 주지 않는다")
+    void refreshReused() throws Exception {
+        given(authService.refresh("reused-token"))
+                .willThrow(new BusinessException(ErrorCode.REFRESH_TOKEN_REUSED));
+
+        mockMvc.perform(post(REFRESH_URL)
+                        .cookie(new Cookie("refresh_token", "reused-token")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("REFRESH_TOKEN_REUSED"))
+                .andExpect(header().doesNotExist("Set-Cookie"));
     }
 }
