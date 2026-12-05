@@ -21,3 +21,10 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+
+
+app:
+  rate-limit:
+    enabled: true
+    capacity: 100
+    period: 1m
