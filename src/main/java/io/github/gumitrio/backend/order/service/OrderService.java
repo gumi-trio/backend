@@ -20,7 +20,7 @@ import io.github.gumitrio.backend.order.dto.OrderItemRequest;
 import io.github.gumitrio.backend.order.dto.OrderSummaryResponse;
 import io.github.gumitrio.backend.order.exception.PaymentFailedException;
 import io.github.gumitrio.backend.order.repository.OrderRepository;
-import io.github.gumitrio.backend.payment.client.MockPaymentClient;
+import io.github.gumitrio.backend.payment.client.PaymentClient;
 import io.github.gumitrio.backend.payment.client.PaymentResult;
 import io.github.gumitrio.backend.payment.domain.Payment;
 import io.github.gumitrio.backend.payment.repository.PaymentRepository;
@@ -43,7 +43,7 @@ public class OrderService {
     private final PaymentRepository paymentRepository;
     private final ItemRepository itemRepository;
     private final MemberRepository memberRepository;
-    private final MockPaymentClient mockPaymentClient;
+    private final PaymentClient paymentClient;
 
     @Transactional(noRollbackFor = PaymentFailedException.class)
     public OrderCreateResponse createOrder(Long memberId, OrderCreateRequest request) {
@@ -63,7 +63,7 @@ public class OrderService {
 
         Order order = orderRepository.save(Order.create(member, delivery, orderItems));
 
-        PaymentResult result = mockPaymentClient.pay(order.getTotalPrice());
+        PaymentResult result = paymentClient.pay(order.getTotalPrice());
         if (!result.approved()) {
             for (OrderItem orderItem : orderItems) {
                 itemRepository.increaseStock(orderItem.getItem().getId(), orderItem.getCount());
