@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -36,5 +37,16 @@ public class AuthController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, refreshTokenCookieFactory.create(result.refreshToken()).toString()) // Refresh Token은 쿠키로
                 .body(result.response()); // Access Token은 본문으로
+    }
+
+    // 토큰 재발급(rotation). 요청 본문 없이 refresh_token 쿠키만 사용 (브라우저가 자동으로 보냄)
+    // required = false: 쿠키가 없을 때 스프링 기본 400 대신 서비스에서 401 INVALID_REFRESH_TOKEN으로 응답하기 위해
+    @PostMapping("/refresh")
+    public ResponseEntity<LoginResponse> refresh(
+            @CookieValue(name = RefreshTokenCookieFactory.REFRESH_TOKEN_COOKIE_NAME, required = false) String refreshToken) {
+        LoginResult result = authService.refresh(refreshToken);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshTokenCookieFactory.create(result.refreshToken()).toString()) // 새 Refresh Token으로 쿠키 교체
+                .body(result.response()); // 새 Access Token
     }
 }
