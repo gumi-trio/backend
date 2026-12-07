@@ -15,4 +15,9 @@ public record ItemResponse(Long itemId, ItemType type, String name, int price, i
             default -> throw new IllegalArgumentException("알 수 없는 상품 종류입니다.");
         };
     }
+
+    public static ItemResponse of(ItemCache c, int stockQuantity) {
+        return new ItemResponse(c.itemId(), c.type(), c.name(), c.price(), stockQuantity,
+                c.author(), c.isbn(), c.artist(), c.etc(), c.director(), c.actor());
+    }
 }

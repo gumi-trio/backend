@@ -6,6 +6,9 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
+import java.util.Optional;
+
 public interface ItemRepository extends JpaRepository<Item, Long> {
     @Modifying
     @Query("""
@@ -23,4 +26,14 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
              where i.id = :itemId
             """)
     int increaseStock(@Param("itemId") Long itemId, @Param("count") int count);
+
+    @Query("select i.stockQuantity from Item i where i.id = :itemId")
+    Optional<Integer> findStockQuantityById(@Param("itemId") Long itemId);
+
+    @Query("""
+            select new io.github.gumitrio.backend.item.dto.ItemStock(i.id, i.stockQuantity)
+              from Item i
+             where i.id in :itemIds
+            """)
+    List<ItemStock> findStocksByIdIn(@Param("itemIds") Collection<Long> itemIds);
 }
