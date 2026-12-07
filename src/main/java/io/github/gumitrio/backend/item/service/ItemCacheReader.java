@@ -5,7 +5,8 @@ import io.github.gumitrio.backend.common.constants.CacheNames;
 import io.github.gumitrio.backend.common.constants.ErrorCode;
 import io.github.gumitrio.backend.common.dto.PageResponse;
 import io.github.gumitrio.backend.common.exception.BusinessException;
-import io.github.gumitrio.backend.item.dto.ItemCache;
+import io.github.gumitrio.backend.item.domain.Item;
+import io.github.gumitrio.backend.item.dto.ItemResponse;
 import io.github.gumitrio.backend.item.dto.ItemSummaryResponse;
 import io.github.gumitrio.backend.item.repository.ItemRepository;
 import lombok.RequiredArgsConstructor;
@@ -26,10 +27,10 @@ public class ItemCacheReader {
     private final ItemRepository itemRepository;
 
     @Cacheable(CacheNames.ITEM)
-    public ItemCache findItem(Long itemId){
-        return itemRepository.findById(itemId)
-                .map(ItemCache::from)
+    public ItemResponse findItem(Long itemId) {
+        Item item = itemRepository.findById(itemId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ITEM_NOT_FOUND));
+        return ItemResponse.from(item);
     }
 
     @Cacheable(CacheNames.ITEMS)

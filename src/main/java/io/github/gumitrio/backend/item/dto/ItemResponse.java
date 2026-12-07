@@ -16,8 +16,9 @@ public record ItemResponse(Long itemId, ItemType type, String name, int price, i
         };
     }
 
-    public static ItemResponse of(ItemCache c, int stockQuantity) {
-        return new ItemResponse(c.itemId(), c.type(), c.name(), c.price(), stockQuantity,
-                c.author(), c.isbn(), c.artist(), c.etc(), c.director(), c.actor());
+    //캐시된 응답에 재고를 덮어서 반환
+    public ItemResponse withStockQuantity(int stockQuantity) {
+        return new ItemResponse(itemId, type, name, price, stockQuantity,
+                author, isbn, artist, etc, director, actor);
     }
 }

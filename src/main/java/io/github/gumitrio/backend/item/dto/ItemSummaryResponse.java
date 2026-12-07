@@ -8,7 +8,8 @@ public record ItemSummaryResponse(Long itemId, ItemType type, String name, int p
         return new ItemSummaryResponse(item.getId(), ItemType.of(item), item.getName(), item.getPrice(), item.getStockQuantity());
     }
 
-    public static ItemSummaryResponse of(ItemSummaryCache c, int stockQuantity) {
-        return new ItemSummaryResponse(c.itemId(), c.type(), c.name(), c.price(), stockQuantity);
+    //캐시된 응답에 재고를 덮어서 반환
+    public ItemSummaryResponse withStockQuantity(int stockQuantity) {
+        return new ItemSummaryResponse(itemId, type, name, price, stockQuantity);
     }
 }

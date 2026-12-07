@@ -3,6 +3,10 @@ spring:
     name: backend
   profiles:
     default: local
+  data:
+    web:
+      pageable:
+        max-page-size: 100
   jpa:
     properties:
       hibernate:

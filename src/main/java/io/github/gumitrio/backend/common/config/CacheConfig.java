@@ -27,7 +27,7 @@ public class CacheConfig {
                         .expireAfterWrite(TTL)
                         .maximumSize(10_000)
                         .recordStats()
-                .build()
+                        .build()
                 );
 
         manager.registerCustomCache(CacheNames.ITEMS,
