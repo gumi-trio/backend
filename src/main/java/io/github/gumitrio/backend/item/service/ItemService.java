@@ -28,12 +28,7 @@ public class ItemService {
     private final ItemRepository itemRepository;
     private final ItemCacheReader itemCacheReader;
 
-//    public PageResponse<ItemSummaryResponse> findItems(Pageable pageable) {
-//        return PageResponse.from(
-//                itemRepository.findAll(pageable).map(ItemSummaryResponse::from)
-//        );
-//    }
-
+    //캐시된 페이지를 찾고 ID로 재고를 찾아 각항목을 덮어쓰고 다시 PageResponse를 만들어서 반환
     public PageResponse<ItemSummaryResponse> findItems(Pageable pageable) {
         PageResponse<ItemSummaryResponse> cached =
                 itemCacheReader.findItems(pageable.getPageNumber(), pageable.getPageSize());
@@ -53,6 +48,7 @@ public class ItemService {
                 cached.totalElements(), cached.totalPages());
     }
 
+    //캐시 적중시 바로 반환, 캐시 미스 인 경우 findById로 값을 캐시에 저장한 후에 반환
     public ItemResponse findItem(Long itemId) {
         ItemResponse cached = itemCacheReader.findItem(itemId);
         int stockQuantity = itemRepository.findStockQuantityById(itemId)
@@ -60,6 +56,7 @@ public class ItemService {
         return cached.withStockQuantity(stockQuantity);
     }
 
+    //새상품이 생기기 때문에 목록 캐시를 비운다. -> 영향받는 키를 일일이 찾기 어려워서
     @Transactional
     @CacheEvict(value = CacheNames.ITEMS, allEntries = true)
     public ItemCreateResponse createItem(ItemCreateRequest request) {
@@ -67,6 +64,7 @@ public class ItemService {
         return new ItemCreateResponse(item.getId());
     }
 
+    //어떤 상품이 어느 페이지에 어떻게 캐시될지 모르니 일단 비운다.
     @Transactional
     @Caching(evict = {
             @CacheEvict(value = CacheNames.ITEM, key = "#itemId"),
