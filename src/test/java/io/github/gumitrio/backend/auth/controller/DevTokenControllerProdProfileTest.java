@@ -1,6 +1,7 @@
 package io.github.gumitrio.backend.auth.controller;
 
 import io.github.gumitrio.backend.common.config.SecurityConfig;
+import io.github.gumitrio.backend.common.security.ErrorResponseWriter;
 import io.github.gumitrio.backend.common.security.jwt.JwtProvider;
 import io.github.gumitrio.backend.member.repository.MemberRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -22,7 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 운영(prod) 프로필에서는 @Profile("local")인 DevTokenController가 만들어지지 않아 경로 자체가 없어야 한다.
  */
 @WebMvcTest(DevTokenController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, ErrorResponseWriter.class}) // ErrorResponseWriter: SecurityConfig의 Rate Limit 필터가 쓰는 오류 응답 작성기 (@WebMvcTest는 스캔하지 않음)
 @ActiveProfiles("prod")
 class DevTokenControllerProdProfileTest {
 

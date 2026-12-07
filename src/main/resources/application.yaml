@@ -3,6 +3,10 @@ spring:
     name: backend
   profiles:
     default: local
+  jpa:
+    properties:
+      hibernate:
+        default_batch_fetch_size: 100
 
 management:
   server:
@@ -21,3 +25,7 @@ management:
 app:
   jwt:
     access-token-expiration: 30m    # 명세: Access Token 30분
+  rate-limit:
+    enabled: true
+    capacity: 100
+    period: 1m
