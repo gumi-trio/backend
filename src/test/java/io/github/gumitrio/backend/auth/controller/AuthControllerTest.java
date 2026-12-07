@@ -8,6 +8,7 @@ import io.github.gumitrio.backend.auth.service.AuthService;
 import io.github.gumitrio.backend.auth.service.LoginResult;
 import io.github.gumitrio.backend.auth.support.RefreshTokenCookieFactory;
 import io.github.gumitrio.backend.common.config.SecurityConfig;
+import io.github.gumitrio.backend.common.security.ErrorResponseWriter;
 import io.github.gumitrio.backend.common.constants.ErrorCode;
 import io.github.gumitrio.backend.common.exception.BusinessException;
 import io.github.gumitrio.backend.common.security.jwt.JwtProperties;
@@ -39,8 +40,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * AuthService는 가짜(MockitoBean)로 둔다. DB가 필요 없다.
  */
 @WebMvcTest(AuthController.class) // 웹 계층(컨트롤러, ControllerAdvice, MVC 설정)만 띄움
-@Import({SecurityConfig.class,     // @WebMvcTest는 우리 SecurityConfig를 스캔하지 않으므로 직접 등록 (없으면 기본 보안이 POST를 막음)
-        RefreshTokenCookieFactory.class}) // 진짜 쿠키 팩토리를 써서 Set-Cookie 속성까지 확인
+@Import({SecurityConfig.class,              // @WebMvcTest는 우리 SecurityConfig를 스캔하지 않으므로 직접 등록 (없으면 기본 보안이 POST를 막음)
+        ErrorResponseWriter.class,          // SecurityConfig의 Rate Limit 필터가 쓰는 오류 응답 작성기 (@WebMvcTest는 스캔하지 않음)
+        RefreshTokenCookieFactory.class})   // 진짜 쿠키 팩토리를 써서 Set-Cookie 속성까지 확인
 @EnableConfigurationProperties(JwtProperties.class) // 쿠키 팩토리가 쓰는 설정값(14일). @WebMvcTest는 설정값 빈을 스캔하지 않으므로 직접 켬
 class AuthControllerTest {
 
