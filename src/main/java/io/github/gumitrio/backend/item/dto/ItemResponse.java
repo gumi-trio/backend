@@ -15,4 +15,10 @@ public record ItemResponse(Long itemId, ItemType type, String name, int price, i
             default -> throw new IllegalArgumentException("알 수 없는 상품 종류입니다.");
         };
     }
+
+    //캐시된 응답에 재고를 덮어서 반환
+    public ItemResponse withStockQuantity(int stockQuantity) {
+        return new ItemResponse(itemId, type, name, price, stockQuantity,
+                author, isbn, artist, etc, director, actor);
+    }
 }
