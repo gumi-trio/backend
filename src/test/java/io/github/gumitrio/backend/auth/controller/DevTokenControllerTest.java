@@ -4,6 +4,8 @@ import io.github.gumitrio.backend.auth.oauth2.OAuth2LoginFailureHandler;
 import io.github.gumitrio.backend.auth.oauth2.OAuth2LoginSuccessHandler;
 import io.github.gumitrio.backend.common.config.SecurityConfig;
 import io.github.gumitrio.backend.common.security.ErrorResponseWriter;
+import io.github.gumitrio.backend.common.security.JwtAccessDeniedHandler;
+import io.github.gumitrio.backend.common.security.JwtAuthenticationEntryPoint;
 import io.github.gumitrio.backend.common.security.jwt.JwtProvider;
 import io.github.gumitrio.backend.member.domain.Role;
 import io.github.gumitrio.backend.member.repository.MemberRepository;
@@ -30,7 +32,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 기본 프로필이 local(application.yaml의 spring.profiles.default)이라 DevTokenController가 등록된다.
  */
 @WebMvcTest(DevTokenController.class)
-@Import({SecurityConfig.class, ErrorResponseWriter.class}) // ErrorResponseWriter: SecurityConfig의 Rate Limit 필터가 쓰는 오류 응답 작성기 (@WebMvcTest는 스캔하지 않음)
+@Import({SecurityConfig.class, ErrorResponseWriter.class, // ErrorResponseWriter: SecurityConfig의 Rate Limit 필터가 쓰는 오류 응답 작성기 (@WebMvcTest는 스캔하지 않음)
+        JwtAuthenticationEntryPoint.class, JwtAccessDeniedHandler.class}) // SecurityConfig의 401·403 응답 설정에 필요
 class DevTokenControllerTest {
 
     private static final String URL = "/api/dev/token";

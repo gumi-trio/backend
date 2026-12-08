@@ -340,4 +340,61 @@ class AuthServiceTest {
             verify(refreshTokenService, never()).issue(any());
         }
     }
+
+    @Nested
+    @DisplayName("로그아웃")
+    class Logout {
+
+        private static final String RAW = "raw-refresh-token";
+        private static final Long TOKEN_ID = 100L;
+
+        private RefreshToken storedToken() {
+            Member member = Member.createLocal(EMAIL, HASHED_PASSWORD, "홍길동", null);
+            RefreshToken token = RefreshToken.issue(member, RefreshTokenService.hash(RAW), LocalDateTime.now().plusDays(14));
+            ReflectionTestUtils.setField(token, "id", TOKEN_ID);
+            return token;
+        }
+
+        @Test
+        @DisplayName("저장된 토큰이면 해시로 찾아 폐기한다")
+        void revokesStoredToken() {
+            given(refreshTokenRepository.findByTokenHash(RefreshTokenService.hash(RAW))).willReturn(Optional.of(storedToken()));
+            given(refreshTokenRepository.revokeIfActive(TOKEN_ID)).willReturn(1);
+
+            authService.logout(RAW);
+
+            verify(refreshTokenRepository).revokeIfActive(TOKEN_ID);
+        }
+
+        @Test
+        @DisplayName("이미 폐기된 토큰이어도(UPDATE 0행) 예외 없이 끝나고, 재사용 처리(전부 폐기)는 하지 않는다")
+        void alreadyRevoked() {
+            given(refreshTokenRepository.findByTokenHash(RefreshTokenService.hash(RAW))).willReturn(Optional.of(storedToken()));
+            given(refreshTokenRepository.revokeIfActive(TOKEN_ID)).willReturn(0);
+
+            authService.logout(RAW); // 예외가 나면 테스트 실패
+
+            verify(refreshTokenRepository, never()).revokeAllByMemberId(anyLong());
+        }
+
+        @Test
+        @DisplayName("쿠키가 없으면(null·빈 값) DB를 조회하지 않고 끝난다")
+        void noCookie() {
+            authService.logout(null);
+            authService.logout(" ");
+
+            verify(refreshTokenRepository, never()).findByTokenHash(anyString());
+            verify(refreshTokenRepository, never()).revokeIfActive(anyLong());
+        }
+
+        @Test
+        @DisplayName("DB에 없는 토큰이면 폐기 없이 끝난다")
+        void notFound() {
+            given(refreshTokenRepository.findByTokenHash(anyString())).willReturn(Optional.empty());
+
+            authService.logout(RAW);
+
+            verify(refreshTokenRepository, never()).revokeIfActive(anyLong());
+        }
+    }
 }

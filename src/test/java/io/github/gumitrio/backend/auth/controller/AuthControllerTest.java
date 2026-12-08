@@ -11,6 +11,8 @@ import io.github.gumitrio.backend.auth.oauth2.OAuth2LoginFailureHandler;
 import io.github.gumitrio.backend.auth.oauth2.OAuth2LoginSuccessHandler;
 import io.github.gumitrio.backend.common.config.SecurityConfig;
 import io.github.gumitrio.backend.common.security.ErrorResponseWriter;
+import io.github.gumitrio.backend.common.security.JwtAccessDeniedHandler;
+import io.github.gumitrio.backend.common.security.JwtAuthenticationEntryPoint;
 import io.github.gumitrio.backend.common.constants.ErrorCode;
 import io.github.gumitrio.backend.common.exception.BusinessException;
 import io.github.gumitrio.backend.common.security.jwt.JwtProperties;
@@ -44,13 +46,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(AuthController.class) // 웹 계층(컨트롤러, ControllerAdvice, MVC 설정)만 띄움
 @Import({SecurityConfig.class,              // @WebMvcTest는 우리 SecurityConfig를 스캔하지 않으므로 직접 등록 (없으면 기본 보안이 POST를 막음)
         ErrorResponseWriter.class,          // SecurityConfig의 Rate Limit 필터가 쓰는 오류 응답 작성기 (@WebMvcTest는 스캔하지 않음)
-        RefreshTokenCookieFactory.class})   // 진짜 쿠키 팩토리를 써서 Set-Cookie 속성까지 확인
+        RefreshTokenCookieFactory.class,    // 진짜 쿠키 팩토리를 써서 Set-Cookie 속성까지 확인
+        JwtAuthenticationEntryPoint.class,  // SecurityConfig의 401·403 응답 설정에 필요 (@WebMvcTest는 @Component를 스캔하지 않음)
+        JwtAccessDeniedHandler.class})
 @EnableConfigurationProperties(JwtProperties.class) // 쿠키 팩토리가 쓰는 설정값(14일). @WebMvcTest는 설정값 빈을 스캔하지 않으므로 직접 켬
 class AuthControllerTest {
 
     private static final String SIGNUP_URL = "/api/auth/signup";
     private static final String LOGIN_URL = "/api/auth/login";
     private static final String REFRESH_URL = "/api/auth/refresh";
+    private static final String LOGOUT_URL = "/api/auth/logout";
 
     @Autowired
     MockMvc mockMvc;
@@ -254,5 +259,30 @@ class AuthControllerTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("REFRESH_TOKEN_REUSED"))
                 .andExpect(header().doesNotExist("Set-Cookie"));
+    }
+
+    @Test
+    @DisplayName("로그아웃: 쿠키 값을 서비스에 넘기고 204, Max-Age=0 쿠키로 브라우저 쿠키를 지운다")
+    void logout() throws Exception {
+        mockMvc.perform(post(LOGOUT_URL)
+                        .cookie(new Cookie("refresh_token", "raw-refresh-token")))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Set-Cookie", allOf(
+                        containsString("refresh_token="),
+                        containsString("Path=/api/auth"),   // 발급 때와 경로가 같아야 브라우저가 같은 쿠키로 보고 지움
+                        containsString("Max-Age=0"),
+                        containsString("HttpOnly"))));
+
+        verify(authService).logout("raw-refresh-token");
+    }
+
+    @Test
+    @DisplayName("쿠키 없이 로그아웃해도 400·401이 아니라 204 (서비스에는 null이 넘어감)")
+    void logoutWithoutCookie() throws Exception {
+        mockMvc.perform(post(LOGOUT_URL))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Set-Cookie", containsString("Max-Age=0")));
+
+        verify(authService).logout(null);
     }
 }

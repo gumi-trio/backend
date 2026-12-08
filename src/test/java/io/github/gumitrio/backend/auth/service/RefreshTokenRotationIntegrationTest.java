@@ -87,6 +87,20 @@ class RefreshTokenRotationIntegrationTest {
     }
 
     @Test
+    @DisplayName("로그아웃한 토큰으로 재발급하면 401(REFRESH_TOKEN_REUSED)")
+    void refreshAfterLogout() {
+        String raw = refreshTokenService.issue(member);
+
+        authService.logout(raw);
+
+        assertThat(refreshTokenRepository.findByTokenHash(RefreshTokenService.hash(raw)).orElseThrow().isRevoked()).isTrue();
+        // 폐기된 토큰이 다시 들어온 것이므로 재사용으로 판단 (탈취된 쿠키가 로그아웃 뒤에 쓰인 경우와 구분할 수 없음)
+        assertThatThrownBy(() -> authService.refresh(raw))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.REFRESH_TOKEN_REUSED);
+    }
+
+    @Test
     @DisplayName("같은 토큰으로 동시에 두 번 재발급하면 한 요청만 성공하고 다른 하나는 REFRESH_TOKEN_REUSED")
     void concurrentRefresh() throws Exception {
         String raw = refreshTokenService.issue(member);
