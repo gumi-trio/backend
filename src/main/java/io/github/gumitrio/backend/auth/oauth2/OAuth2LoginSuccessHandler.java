@@ -39,7 +39,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
                                         Authentication authentication) throws IOException {
         // scope에 openid가 있어 실제로는 OidcUser가 오지만, 상위 타입 OAuth2User로 받아 속성 이름으로 꺼낸다
         OAuth2User user = (OAuth2User) authentication.getPrincipal();
-        String sub = user.getAttribute("sub");                    // 구글 계정 고유 ID (이메일이 바뀌어도 그대로)
+        String sub = user.getAttribute("sub"); // 구글 계정 고유 ID (이메일이 바뀌어도 그대로)
         String email = user.getAttribute("email");
         boolean emailVerified = Boolean.TRUE.equals(user.getAttribute("email_verified")); // null이면 false
         String name = user.getAttribute("name");
@@ -55,8 +55,17 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
             redirectUrl = errorRedirectUrl(e.getErrorCode().name());
         }
 
-        // 구글로 갔다 오는 동안 Spring이 요청 정보(state)를 잠깐 세션에 저장했으므로, 끝나면 세션을 정리한다 (STATELESS 유지)
-        HttpSession session = request.getSession(false);
+        /*
+         * 세션 정리: 우리 코드가 세션을 "쓰는" 것이 아니라, Spring이 만든 세션을 "지우는" 것이다.
+         * - oauth2Login은 구글로 보낼 때 무작위 state 값을 만들어 요청 정보를 세션에 저장하고(HttpSessionOAuth2AuthorizationRequestRepository),
+         *   구글이 콜백으로 돌아오면 state가 같은지 확인한다. 위조된 콜백을 막는 장치라 Spring이 기본으로 세션을 쓴다.
+         * - SecurityConfig의 STATELESS는 "로그인 상태(SecurityContext)를 세션에 저장하지 않는다"는 설정이라
+         *   이 state 확인용 세션과는 별개다. 로그인 상태는 세션이 아니라 JWT로만 유지한다.
+         * - 그래서 구글 로그인 몇 초 동안만 세션이 생기고, 여기서 지워서 남지 않게 한다.
+         * - 서버 1대 운영이라 그 사이 다른 서버로 요청이 갈 일은 없다. 서버를 여러 대로 늘리면
+         *   요청 정보를 세션 대신 쿠키에 저장하는 AuthorizationRequestRepository를 직접 만들어 교체한다.
+         */
+        HttpSession session = request.getSession(false); // false: 세션이 없으면 새로 만들지 않음
         if (session != null) {
             session.invalidate();
         }
