@@ -22,8 +22,9 @@ management:
       percentiles-histogram:
         http.server.requests: true
 
-
 app:
+  jwt:
+    access-token-expiration: 30m    # 명세: Access Token 30분
   rate-limit:
     enabled: true
     capacity: 100

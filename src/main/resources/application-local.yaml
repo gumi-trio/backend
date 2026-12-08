@@ -10,3 +10,7 @@ spring:
       hibernate:
         format_sql: true
     show-sql: true
+
+app:
+  jwt:
+    secret: 9UOfQWMdfuOYKK1fgKLZENOpEQBgjLVHIAjwBJ0/InI= # 로컬 전용 값. 운영은 환경 변수 APP_JWT_SECRET으로 주입

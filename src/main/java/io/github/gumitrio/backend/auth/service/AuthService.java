@@ -1,10 +1,12 @@
 package io.github.gumitrio.backend.auth.service;
 
 import io.github.gumitrio.backend.auth.dto.LoginRequest;
+import io.github.gumitrio.backend.auth.dto.LoginResponse;
 import io.github.gumitrio.backend.auth.dto.SignupRequest;
 import io.github.gumitrio.backend.auth.dto.SignupResponse;
 import io.github.gumitrio.backend.common.constants.ErrorCode;
 import io.github.gumitrio.backend.common.exception.BusinessException;
+import io.github.gumitrio.backend.common.security.jwt.JwtProvider;
 import io.github.gumitrio.backend.member.domain.Member;
 import io.github.gumitrio.backend.member.domain.Provider;
 import io.github.gumitrio.backend.member.repository.MemberRepository;
@@ -19,6 +21,7 @@ import org.springframework.stereotype.Service;
 public class AuthService {
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtProvider jwtProvider;
 
     @Transactional
     public SignupResponse signup(SignupRequest request){
@@ -52,5 +55,12 @@ public class AuthService {
             throw new BusinessException(ErrorCode.LOGIN_FAILED);
         }
         return member;
+    }
+
+    @Transactional(readOnly = true)
+    public LoginResponse jwtLogin(LoginRequest request){
+        Member member = authenticate(request);
+        String accessToken = jwtProvider.createAccessToken(member.getId(), member.getRole());
+        return new LoginResponse(accessToken, jwtProvider.getExpiresInSeconds());
     }
 }

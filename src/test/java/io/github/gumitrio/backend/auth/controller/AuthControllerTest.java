@@ -1,11 +1,15 @@
 package io.github.gumitrio.backend.auth.controller;
 
+import io.github.gumitrio.backend.auth.dto.LoginRequest;
+import io.github.gumitrio.backend.auth.dto.LoginResponse;
 import io.github.gumitrio.backend.auth.dto.SignupRequest;
 import io.github.gumitrio.backend.auth.dto.SignupResponse;
 import io.github.gumitrio.backend.auth.service.AuthService;
 import io.github.gumitrio.backend.common.config.SecurityConfig;
+import io.github.gumitrio.backend.common.security.ErrorResponseWriter;
 import io.github.gumitrio.backend.common.constants.ErrorCode;
 import io.github.gumitrio.backend.common.exception.BusinessException;
+import io.github.gumitrio.backend.common.security.jwt.JwtProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,16 +32,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * AuthService는 가짜(MockitoBean)로 둔다. DB가 필요 없다.
  */
 @WebMvcTest(AuthController.class) // 웹 계층(컨트롤러, ControllerAdvice, MVC 설정)만 띄움
-@Import(SecurityConfig.class)      // @WebMvcTest는 우리 SecurityConfig를 스캔하지 않으므로 직접 등록 (없으면 기본 보안이 POST를 막음)
+@Import({SecurityConfig.class,       // @WebMvcTest는 우리 SecurityConfig를 스캔하지 않으므로 직접 등록 (없으면 기본 보안이 POST를 막음)
+        ErrorResponseWriter.class})  // SecurityConfig의 Rate Limit 필터가 쓰는 오류 응답 작성기 (@WebMvcTest는 스캔하지 않음)
 class AuthControllerTest {
 
     private static final String SIGNUP_URL = "/api/auth/signup";
+    private static final String LOGIN_URL = "/api/auth/login";
 
     @Autowired
     MockMvc mockMvc;
 
     @MockitoBean
     AuthService authService; // 컨트롤러가 주입받을 서비스를 가짜로 교체
+
+    @MockitoBean
+    JwtProvider jwtProvider; // SecurityConfig가 JWT 필터를 만들 때 필요. @WebMvcTest는 이 빈을 띄우지 않으므로 가짜로 넣음 (이 테스트는 토큰을 쓰지 않음)
 
     @Test
     @DisplayName("회원가입 성공: 201과 회원 ID")
@@ -131,5 +140,49 @@ class AuthControllerTest {
                         .content("{\"email\": "))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+    }
+
+    @Test
+    @DisplayName("로그인 성공: 200과 accessToken, expiresIn")
+    void loginSuccess() throws Exception {
+        given(authService.jwtLogin(any(LoginRequest.class))).willReturn(new LoginResponse("access-token", 1800L));
+
+        mockMvc.perform(post(LOGIN_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"user@example.com","password":"password1234"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").value("access-token"))
+                .andExpect(jsonPath("$.expiresIn").value(1800));
+    }
+
+    @Test
+    @DisplayName("로그인 실패: 401 LOGIN_FAILED")
+    void loginFailed() throws Exception {
+        given(authService.jwtLogin(any(LoginRequest.class)))
+                .willThrow(new BusinessException(ErrorCode.LOGIN_FAILED));
+
+        mockMvc.perform(post(LOGIN_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"user@example.com","password":"wrong-password"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("LOGIN_FAILED"));
+    }
+
+    @Test
+    @DisplayName("로그인 비밀번호가 비어 있으면: 400 INVALID_INPUT, 서비스는 호출되지 않는다")
+    void loginBlankPassword() throws Exception {
+        mockMvc.perform(post(LOGIN_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"user@example.com","password":""}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+
+        verify(authService, never()).jwtLogin(any());
     }
 }

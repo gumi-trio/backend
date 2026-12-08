@@ -1,10 +1,12 @@
 package io.github.gumitrio.backend.auth.service;
 
 import io.github.gumitrio.backend.auth.dto.LoginRequest;
+import io.github.gumitrio.backend.auth.dto.LoginResponse;
 import io.github.gumitrio.backend.auth.dto.SignupRequest;
 import io.github.gumitrio.backend.auth.dto.SignupResponse;
 import io.github.gumitrio.backend.common.constants.ErrorCode;
 import io.github.gumitrio.backend.common.exception.BusinessException;
+import io.github.gumitrio.backend.common.security.jwt.JwtProvider;
 import io.github.gumitrio.backend.member.domain.Member;
 import io.github.gumitrio.backend.member.domain.Provider;
 import io.github.gumitrio.backend.member.domain.Role;
@@ -26,6 +28,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
@@ -44,8 +47,11 @@ class AuthServiceTest {
     @Mock
     PasswordEncoder passwordEncoder; // 가짜 암호화기: BCrypt를 실제로 돌리지 않음
 
+    @Mock
+    JwtProvider jwtProvider; // 가짜 토큰 발급기: 로그인 테스트에서 발급 결과를 정함
+
     @InjectMocks
-    AuthService authService; // 위 두 가짜를 생성자로 주입받은 진짜 AuthService
+    AuthService authService; // 위 세 가짜를 생성자로 주입받은 진짜 AuthService
 
     private static final String EMAIL = "user@example.com";
     private static final String RAW_PASSWORD = "password1234";
@@ -174,6 +180,44 @@ class AuthServiceTest {
             assertThatThrownBy(() -> authService.authenticate(request))
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode").isEqualTo(ErrorCode.LOGIN_FAILED);
+        }
+    }
+
+    @Nested
+    @DisplayName("로그인(토큰 발급)")
+    class JwtLogin {
+
+        private final LoginRequest request = new LoginRequest(EMAIL, RAW_PASSWORD);
+
+        @Test
+        @DisplayName("성공: 회원 ID와 회원의 실제 권한으로 토큰을 만들고 만료 시간(초)을 함께 돌려준다")
+        void success() {
+            Member admin = Member.createLocal(EMAIL, HASHED_PASSWORD, "관리자", null);
+            ReflectionTestUtils.setField(admin, "id", 9L);
+            ReflectionTestUtils.setField(admin, "role", Role.ADMIN); // 관리자도 USER로 고정되지 않는지 확인
+            given(memberRepository.findByEmail(EMAIL)).willReturn(Optional.of(admin));
+            given(passwordEncoder.matches(RAW_PASSWORD, HASHED_PASSWORD)).willReturn(true);
+            given(jwtProvider.createAccessToken(9L, Role.ADMIN)).willReturn("access-token");
+            given(jwtProvider.getExpiresInSeconds()).willReturn(1800L);
+
+            LoginResponse response = authService.jwtLogin(request);
+
+            assertThat(response.accessToken()).isEqualTo("access-token");
+            assertThat(response.expiresIn()).isEqualTo(1800L);
+        }
+
+        @Test
+        @DisplayName("비밀번호가 틀리면 LOGIN_FAILED, 토큰을 만들지 않는다")
+        void wrongPassword() {
+            Member member = Member.createLocal(EMAIL, HASHED_PASSWORD, "홍길동", null);
+            given(memberRepository.findByEmail(EMAIL)).willReturn(Optional.of(member));
+            given(passwordEncoder.matches(RAW_PASSWORD, HASHED_PASSWORD)).willReturn(false);
+
+            assertThatThrownBy(() -> authService.jwtLogin(request))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode").isEqualTo(ErrorCode.LOGIN_FAILED);
+
+            verify(jwtProvider, never()).createAccessToken(anyLong(), any());
         }
     }
 }

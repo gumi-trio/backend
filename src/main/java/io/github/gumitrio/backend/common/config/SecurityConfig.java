@@ -3,6 +3,8 @@ package io.github.gumitrio.backend.common.config;
 import io.github.gumitrio.backend.common.filter.RateLimitFilter;
 import io.github.gumitrio.backend.common.security.ErrorResponseWriter;
 import io.github.gumitrio.backend.common.security.TestMemberIdFilter;
+import io.github.gumitrio.backend.common.security.jwt.JwtAuthenticationFilter;
+import io.github.gumitrio.backend.common.security.jwt.JwtProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -26,6 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class SecurityConfig {
 
     private final Environment environment; // local 실험용 환경 구분
+    private final JwtProvider jwtProvider; // JWT 인증 필터에 넘겨줄 토큰 검증기
 
     @Bean
     public PasswordEncoder passwordEncoder(){
@@ -46,6 +49,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .anyRequest().permitAll() // TODO: 임시 설정, 모두 허가, 통합(12/8~9) 때 권한 교체 예정
                 );
+
+        // Authorization: Bearer 토큰을 검증해 SecurityContext에 회원 ID 권한을 넣음 (모든 프로필에서 사용)
+        http.addFilterBefore(new JwtAuthenticationFilter(jwtProvider),
+                            UsernamePasswordAuthenticationFilter.class);
 
         // ip별 요청 수 제한 추가
         http
