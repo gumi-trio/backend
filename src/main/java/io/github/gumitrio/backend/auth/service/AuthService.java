@@ -19,6 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -130,5 +131,14 @@ public class AuthService {
 
         // 7. 본문용 LoginResponse + 새 Refresh Token 원문 반환
         return new LoginResult(response, newRefreshToken);
+    }
+
+    @Transactional
+    public void logout(String rawRefreshToken) {
+        Optional.ofNullable(rawRefreshToken)
+                .filter(token -> !token.isBlank()) // 1. null이거나 공백/빈 문자열이면 비어있는 Optional로 전환
+                .map(RefreshTokenService::hash)     // 2-1. 원문 → SHA-256 해시
+                .flatMap(refreshTokenRepository::findByTokenHash) // 2-2. Optional을 반환하므로 flatMap 사용
+                .ifPresent(token -> refreshTokenRepository.revokeIfActive(token.getId())); // 3. 찾았을 때만 호출, 반환값 무시
     }
 }

@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.RestController;
 
+import static io.github.gumitrio.backend.auth.support.RefreshTokenCookieFactory.REFRESH_TOKEN_COOKIE_NAME;
+
 @RequestMapping("/api/auth")
 @RestController
 @RequiredArgsConstructor
@@ -43,10 +45,19 @@ public class AuthController {
     // required = false: 쿠키가 없을 때 스프링 기본 400 대신 서비스에서 401 INVALID_REFRESH_TOKEN으로 응답하기 위해
     @PostMapping("/refresh")
     public ResponseEntity<LoginResponse> refresh(
-            @CookieValue(name = RefreshTokenCookieFactory.REFRESH_TOKEN_COOKIE_NAME, required = false) String refreshToken) {
+            @CookieValue(name = REFRESH_TOKEN_COOKIE_NAME, required = false) String refreshToken) {
         LoginResult result = authService.refresh(refreshToken);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, refreshTokenCookieFactory.create(result.refreshToken()).toString()) // 새 Refresh Token으로 쿠키 교체
                 .body(result.response()); // 새 Access Token
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(
+            @CookieValue(name = REFRESH_TOKEN_COOKIE_NAME, required = false) String refreshToken) {
+        authService.logout(refreshToken);
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, refreshTokenCookieFactory.expire().toString()) // Max-Age=0 쿠키로 브라우저의 Refresh Token 쿠키 삭제
+                .build();
     }
 }
