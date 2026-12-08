@@ -4,6 +4,8 @@ import io.github.gumitrio.backend.auth.oauth2.OAuth2LoginFailureHandler;
 import io.github.gumitrio.backend.auth.oauth2.OAuth2LoginSuccessHandler;
 import io.github.gumitrio.backend.common.filter.RateLimitFilter;
 import io.github.gumitrio.backend.common.security.ErrorResponseWriter;
+import io.github.gumitrio.backend.common.security.JwtAccessDeniedHandler;
+import io.github.gumitrio.backend.common.security.JwtAuthenticationEntryPoint;
 import io.github.gumitrio.backend.common.security.TestMemberIdFilter;
 import io.github.gumitrio.backend.common.security.jwt.JwtAuthenticationFilter;
 import io.github.gumitrio.backend.common.security.jwt.JwtProvider;
@@ -33,6 +35,8 @@ public class SecurityConfig {
     private final JwtProvider jwtProvider; // JWT 인증 필터에 넘겨줄 토큰 검증기
     private final OAuth2LoginSuccessHandler oAuth2LoginSuccessHandler; // 구글 로그인 성공: 회원 조회·가입 → Refresh Token 쿠키 → 리다이렉트
     private final OAuth2LoginFailureHandler oAuth2LoginFailureHandler; // 구글 로그인 실패: ?error=LOGIN_FAILED로 리다이렉트
+    private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
+    private final JwtAccessDeniedHandler jwtAccessDeniedHandler;
 
     @Bean
     public PasswordEncoder passwordEncoder(){
@@ -58,6 +62,10 @@ public class SecurityConfig {
                 .oauth2Login(oauth2 -> oauth2
                         .successHandler(oAuth2LoginSuccessHandler)
                         .failureHandler(oAuth2LoginFailureHandler)
+                )
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint(jwtAuthenticationEntryPoint) // 401
+                        .accessDeniedHandler(jwtAccessDeniedHandler) // 403
                 );
 
         // Authorization: Bearer 토큰을 검증해 SecurityContext에 회원 ID 권한을 넣음 (모든 프로필에서 사용)

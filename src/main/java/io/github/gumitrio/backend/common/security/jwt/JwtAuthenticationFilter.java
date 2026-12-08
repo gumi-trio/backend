@@ -1,6 +1,8 @@
 package io.github.gumitrio.backend.common.security.jwt;
 
+import io.github.gumitrio.backend.common.constants.ErrorCode;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -21,6 +23,7 @@ import java.util.List;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer "; // 인증 방식 이름 + 공백 1칸
+    public static final String JWT_ERROR_ATTRIBUTE = "jwt_error"; // 인증 실패 이유(ErrorCode)를 EntryPoint에 넘기는 request attribute 이름
 
     private final JwtProvider jwtProvider;
 
@@ -47,8 +50,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     SecurityContext context = SecurityContextHolder.createEmptyContext();
                     context.setAuthentication(authentication);
                     SecurityContextHolder.setContext(context);
+                } catch (ExpiredJwtException e) {
+                    // 만료: 인증 없이 통과시키고 이유만 남김 → 보호된 API면 EntryPoint가 401 TOKEN_EXPIRED로 응답
+                    request.setAttribute(JWT_ERROR_ATTRIBUTE, ErrorCode.TOKEN_EXPIRED);
                 } catch (JwtException | IllegalArgumentException e) {
-                    // 위조·만료·형식 오류 토큰은 인증하지 않고 비회원으로 통과 (401 응답은 12/6 인증 예외 처리에서)
+                    // 위조, 형식 오류: 위와 같이 통과 → 401 INVALID_TOKEN
+                    request.setAttribute(JWT_ERROR_ATTRIBUTE, ErrorCode.INVALID_TOKEN);
                 }
             }
         }
