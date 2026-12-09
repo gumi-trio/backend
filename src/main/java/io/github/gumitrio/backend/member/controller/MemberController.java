@@ -4,12 +4,12 @@ import io.github.gumitrio.backend.common.security.LoginMember;
 import io.github.gumitrio.backend.member.dto.AddressUpdateRequest;
 import io.github.gumitrio.backend.member.dto.MemberResponse;
 import io.github.gumitrio.backend.member.service.MemberService;
-import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
