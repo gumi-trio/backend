@@ -1,9 +1,11 @@
 package io.github.gumitrio.backend.auth.service;
 
+import io.github.gumitrio.backend.auth.domain.RefreshToken;
 import io.github.gumitrio.backend.auth.dto.LoginRequest;
 import io.github.gumitrio.backend.auth.dto.LoginResponse;
 import io.github.gumitrio.backend.auth.dto.SignupRequest;
 import io.github.gumitrio.backend.auth.dto.SignupResponse;
+import io.github.gumitrio.backend.auth.repository.RefreshTokenRepository;
 import io.github.gumitrio.backend.common.constants.ErrorCode;
 import io.github.gumitrio.backend.common.exception.BusinessException;
 import io.github.gumitrio.backend.common.security.jwt.JwtProvider;
@@ -16,12 +18,16 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+
 @Service
 @RequiredArgsConstructor
 public class AuthService {
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
+    private final RefreshTokenService refreshTokenService;
+    private final RefreshTokenRepository refreshTokenRepository;
 
     @Transactional
     public SignupResponse signup(SignupRequest request){
@@ -57,10 +63,72 @@ public class AuthService {
         return member;
     }
 
-    @Transactional(readOnly = true)
-    public LoginResponse jwtLogin(LoginRequest request){
+    // 이메일 로그인: Access Token(본문) + Refresh Token(쿠키용 원문)을 함께 발급
+    @Transactional // DB에 Refresh Token을 저장해야 하므로 readOnly = true 제거 필수
+    public LoginResult jwtLogin(LoginRequest request) {
         Member member = authenticate(request);
         String accessToken = jwtProvider.createAccessToken(member.getId(), member.getRole());
-        return new LoginResponse(accessToken, jwtProvider.getExpiresInSeconds());
+        String refreshToken = refreshTokenService.issue(member); // DB에는 해시만 저장, 원문은 쿠키로
+
+        LoginResponse response = new LoginResponse(
+                accessToken,
+                jwtProvider.getExpiresInSeconds() // Access Token 만료까지 남은 초(1800)
+        );
+
+        return new LoginResult(response, refreshToken);
+    }
+
+    /**
+     * 토큰 재발급(rotation). Refresh Token 쿠키로 새 Access Token과 새 Refresh Token을 발급하고 기존 토큰은 폐기한다.
+     * noRollbackFor: 재사용 감지 때 "회원 토큰 전부 폐기"를 한 뒤 예외를 던지는데,
+     * 기본 설정이면 예외 때문에 트랜잭션이 롤백되어 폐기까지 취소된다. 그래서 BusinessException은 롤백하지 않는다.
+     * (예외를 던지는 다른 경로는 DB를 바꾸지 않으므로 롤백하지 않아도 남는 변경이 없다)
+     */
+    @Transactional(noRollbackFor = BusinessException.class)
+    public LoginResult refresh(String rawRefreshToken) {
+        // 1. 쿠키 값 존재 여부 확인
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);
+        }
+
+        // 2. SHA-256 해시 변환 후 DB 조회 (DB에는 해시만 있으므로 원문 그대로는 찾을 수 없음)
+        RefreshToken storedToken = refreshTokenRepository.findByTokenHash(RefreshTokenService.hash(rawRefreshToken))
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN));
+
+        // 폐기 쿼리(clearAutomatically)가 메모리를 비워 storedToken이 분리되므로, 회원 ID를 먼저 꺼내 둠
+        Long memberId = storedToken.getMember().getId();
+
+        // 3. 이미 폐기된 토큰 재사용 감지 → 탈취로 보고 해당 회원 토큰 전체 폐기
+        if (storedToken.isRevoked()) {
+            refreshTokenRepository.revokeAllByMemberId(memberId);
+            throw new BusinessException(ErrorCode.REFRESH_TOKEN_REUSED);
+        }
+
+        // 4. 만료 여부 확인
+        if (storedToken.isExpired(LocalDateTime.now())) {
+            throw new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);
+        }
+
+        // 5. 기존 토큰 원자적 폐기 (0행이면 같은 토큰으로 동시에 들어온 요청이 먼저 폐기함 → 재사용으로 처리)
+        int updatedRows = refreshTokenRepository.revokeIfActive(storedToken.getId());
+        if (updatedRows == 0) {
+            refreshTokenRepository.revokeAllByMemberId(memberId);
+            throw new BusinessException(ErrorCode.REFRESH_TOKEN_REUSED);
+        }
+
+        // 6. 회원 조회 및 새 Access Token + 새 Refresh Token 발급 (권한은 회원의 현재 권한)
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN));
+
+        String newAccessToken = jwtProvider.createAccessToken(member.getId(), member.getRole());
+        String newRefreshToken = refreshTokenService.issue(member);
+
+        LoginResponse response = new LoginResponse(
+                newAccessToken,
+                jwtProvider.getExpiresInSeconds()
+        );
+
+        // 7. 본문용 LoginResponse + 새 Refresh Token 원문 반환
+        return new LoginResult(response, newRefreshToken);
     }
 }
