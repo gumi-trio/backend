@@ -24,7 +24,7 @@ class JwtProviderTest {
     private static final String SECRET = Base64.getEncoder().encodeToString("test-secret-key-for-jwt-32bytes!".getBytes());
     private static final String OTHER_SECRET = Base64.getEncoder().encodeToString(new byte[32]);
 
-    private final JwtProvider jwtProvider = new JwtProvider(new JwtProperties(SECRET, Duration.ofMinutes(30)));
+    private final JwtProvider jwtProvider = new JwtProvider(new JwtProperties(SECRET, Duration.ofMinutes(30), Duration.ofDays(14)));
 
     @Test
     @DisplayName("토큰을 만들고 검증하면 회원 ID(sub)와 권한(role)이 그대로 나온다")
@@ -51,7 +51,7 @@ class JwtProviderTest {
     @DisplayName("만료된 토큰은 ExpiredJwtException")
     void expiredToken() {
         // 만료 시간을 음수로 두어 이미 만료된 토큰을 만든다
-        JwtProvider expiredProvider = new JwtProvider(new JwtProperties(SECRET, Duration.ofSeconds(-1)));
+        JwtProvider expiredProvider = new JwtProvider(new JwtProperties(SECRET, Duration.ofSeconds(-1), Duration.ofDays(14)));
         String expired = expiredProvider.createAccessToken(7L, Role.USER);
 
         assertThatThrownBy(() -> jwtProvider.parse(expired))
@@ -61,7 +61,7 @@ class JwtProviderTest {
     @Test
     @DisplayName("다른 키로 서명된 토큰은 SignatureException")
     void otherKey() {
-        JwtProvider otherProvider = new JwtProvider(new JwtProperties(OTHER_SECRET, Duration.ofMinutes(30)));
+        JwtProvider otherProvider = new JwtProvider(new JwtProperties(OTHER_SECRET, Duration.ofMinutes(30), Duration.ofDays(14)));
         String forged = otherProvider.createAccessToken(1L, Role.ADMIN);
 
         assertThatThrownBy(() -> jwtProvider.parse(forged))

@@ -17,6 +17,7 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "app.jwt")
 public record JwtProperties (
         @NotBlank String secret,
-        @NotNull Duration accessTokenExpiration
+        @NotNull Duration accessTokenExpiration,
+        @NotNull Duration refreshTokenExpiration // Access와 Refresh 만료를 한곳에서 관리
 ){
 }
