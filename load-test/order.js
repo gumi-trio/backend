@@ -112,11 +112,19 @@ function tokenByLogin(n, params) {
 }
 
 // 상품마다 현재 재고를 { 상품ID: 재고 } 형태로 반환
+// 조회에 실패하거나 재고가 숫자가 아니면 바로 중단한다 (틀린 값으로 재고를 비교하지 않게)
 function readStocks(itemIds) {
     const stocks = {};
     for (const id of itemIds) {
         const res = http.get(`${BASE_URL}/api/items/${id}`, { tags: { name: 'setup' } });
-        stocks[id] = res.json('stockQuantity');
+        if (res.status !== 200) {
+            throw new Error(`재고 조회 실패 (itemId=${id}): ${res.status} ${res.body}`);
+        }
+        const stock = res.json('stockQuantity');
+        if (typeof stock !== 'number') {
+            throw new Error(`재고 값이 숫자가 아님 (itemId=${id}): ${stock}`);
+        }
+        stocks[id] = stock;
     }
     return stocks;
 }
