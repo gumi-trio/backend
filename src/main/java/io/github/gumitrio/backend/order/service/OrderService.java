@@ -98,9 +98,10 @@ public class OrderService {
         if (orderRepository.cancelIfOrdered(orderId) == 0) throw new BusinessException(ErrorCode.ALREADY_CANCELED);
 
         // 재고 복구도 엔티티 변경 감지가 아니라 UPDATE 쿼리로 한다
-        for (OrderItem orderItem : order.getOrderItems()) {
-            itemRepository.increaseStock(orderItem.getItem().getId(), orderItem.getCount());
-        }
+        // 주문 생성과 같은 itemId 순서로 행 락을 잡아, 동시에 주문·취소할 때 데드락을 막는다
+        order.getOrderItems().stream()
+                .sorted(Comparator.comparing(orderItem -> orderItem.getItem().getId()))
+                .forEach(orderItem -> itemRepository.increaseStock(orderItem.getItem().getId(), orderItem.getCount()));
 
         Payment payment = paymentRepository.findByOrderId(orderId).orElseThrow(() -> new IllegalStateException("결제 내역이 없는 주문입니다."));
         paymentClient.cancel(payment.getTransactionId());
