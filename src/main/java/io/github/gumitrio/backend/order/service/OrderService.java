@@ -89,6 +89,24 @@ public class OrderService {
         return OrderDetailResponse.of(order, payment);
     }
 
+    @Transactional
+    public void cancelOrder(Long memberId, boolean isAdmin, Long orderId) {
+        Order order = orderRepository.findById(orderId).orElseThrow(() -> new BusinessException(ErrorCode.ORDER_NOT_FOUND));
+        if (!isAdmin && !order.getMember().getId().equals(memberId)) throw new BusinessException(ErrorCode.ACCESS_DENIED);
+
+        // 조건부 UPDATE로 상태를 바꾼다. 바뀐 행이 0이면 이미 취소된 주문이다(동시에 취소한 다른 요청이 먼저 바꾼 경우 포함)
+        if (orderRepository.cancelIfOrdered(orderId) == 0) throw new BusinessException(ErrorCode.ALREADY_CANCELED);
+
+        // 재고 복구도 엔티티 변경 감지가 아니라 UPDATE 쿼리로 한다
+        for (OrderItem orderItem : order.getOrderItems()) {
+            itemRepository.increaseStock(orderItem.getItem().getId(), orderItem.getCount());
+        }
+
+        Payment payment = paymentRepository.findByOrderId(orderId).orElseThrow(() -> new IllegalStateException("결제 내역이 없는 주문입니다."));
+        paymentClient.cancel(payment.getTransactionId());
+        payment.cancel();
+    }
+
     private void validateNoDuplicateItems(List<OrderItemRequest> itemRequests) {
         long distinctCount = itemRequests.stream().map(OrderItemRequest::itemId).distinct().count();
         if (distinctCount != itemRequests.size())
