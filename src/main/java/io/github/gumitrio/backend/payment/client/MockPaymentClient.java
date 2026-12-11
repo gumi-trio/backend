@@ -11,4 +11,9 @@ public class MockPaymentClient implements PaymentClient {
     public PaymentResult pay(int amount) {
         return PaymentResult.approve(UUID.randomUUID().toString());
     }
+
+    @Override
+    public void cancel(String transactionId) {
+        // Mock 결제는 항상 취소에 성공한다
+    }
 }
