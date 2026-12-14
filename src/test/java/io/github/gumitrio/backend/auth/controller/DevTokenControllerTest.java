@@ -1,5 +1,7 @@
 package io.github.gumitrio.backend.auth.controller;
 
+import io.github.gumitrio.backend.auth.oauth2.OAuth2LoginFailureHandler;
+import io.github.gumitrio.backend.auth.oauth2.OAuth2LoginSuccessHandler;
 import io.github.gumitrio.backend.common.config.SecurityConfig;
 import io.github.gumitrio.backend.common.security.ErrorResponseWriter;
 import io.github.gumitrio.backend.common.security.jwt.JwtProvider;
@@ -41,6 +43,12 @@ class DevTokenControllerTest {
 
     @MockitoBean
     JwtProvider jwtProvider; // 토큰 발급 결과를 가짜로 정함 (SecurityConfig의 JWT 필터에도 필요)
+
+    @MockitoBean
+    OAuth2LoginSuccessHandler oAuth2LoginSuccessHandler; // SecurityConfig의 구글 로그인 설정에 필요 (이 테스트는 구글 로그인을 쓰지 않음)
+
+    @MockitoBean
+    OAuth2LoginFailureHandler oAuth2LoginFailureHandler;
 
     @Test
     @DisplayName("있는 회원이면 요청한 권한으로 토큰을 발급한다: 200")

@@ -1,5 +1,7 @@
 package io.github.gumitrio.backend.common.config;
 
+import io.github.gumitrio.backend.auth.oauth2.OAuth2LoginFailureHandler;
+import io.github.gumitrio.backend.auth.oauth2.OAuth2LoginSuccessHandler;
 import io.github.gumitrio.backend.common.filter.RateLimitFilter;
 import io.github.gumitrio.backend.common.security.ErrorResponseWriter;
 import io.github.gumitrio.backend.common.security.TestMemberIdFilter;
@@ -29,6 +31,8 @@ public class SecurityConfig {
 
     private final Environment environment; // local 실험용 환경 구분
     private final JwtProvider jwtProvider; // JWT 인증 필터에 넘겨줄 토큰 검증기
+    private final OAuth2LoginSuccessHandler oAuth2LoginSuccessHandler; // 구글 로그인 성공: 회원 조회·가입 → Refresh Token 쿠키 → 리다이렉트
+    private final OAuth2LoginFailureHandler oAuth2LoginFailureHandler; // 구글 로그인 실패: ?error=LOGIN_FAILED로 리다이렉트
 
     @Bean
     public PasswordEncoder passwordEncoder(){
@@ -48,6 +52,12 @@ public class SecurityConfig {
                 ) // JWT로 인해 사용자의 상태를 Session에 저장하지 않음
                 .authorizeHttpRequests(auth -> auth
                         .anyRequest().permitAll() // TODO: 임시 설정, 모두 허가, 통합(12/8~9) 때 권한 교체 예정
+                )
+                // 구글 로그인: 시작 GET /oauth2/authorization/google, 콜백 GET /login/oauth2/code/google (Spring 기본 경로)
+                // 성공·실패 후 처리는 직접 만든 핸들러가 맡음 (기본 동작인 세션 로그인·기본 페이지 이동 대신 쿠키 발급·리다이렉트)
+                .oauth2Login(oauth2 -> oauth2
+                        .successHandler(oAuth2LoginSuccessHandler)
+                        .failureHandler(oAuth2LoginFailureHandler)
                 );
 
         // Authorization: Bearer 토큰을 검증해 SecurityContext에 회원 ID 권한을 넣음 (모든 프로필에서 사용)
