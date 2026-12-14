@@ -1,5 +1,7 @@
 package io.github.gumitrio.backend.auth.controller;
 
+import io.github.gumitrio.backend.auth.oauth2.OAuth2LoginFailureHandler;
+import io.github.gumitrio.backend.auth.oauth2.OAuth2LoginSuccessHandler;
 import io.github.gumitrio.backend.common.config.SecurityConfig;
 import io.github.gumitrio.backend.common.security.ErrorResponseWriter;
 import io.github.gumitrio.backend.common.security.jwt.JwtProvider;
@@ -38,6 +40,12 @@ class DevTokenControllerProdProfileTest {
 
     @MockitoBean
     JwtProvider jwtProvider;
+
+    @MockitoBean
+    OAuth2LoginSuccessHandler oAuth2LoginSuccessHandler; // SecurityConfig의 구글 로그인 설정에 필요 (이 테스트는 구글 로그인을 쓰지 않음)
+
+    @MockitoBean
+    OAuth2LoginFailureHandler oAuth2LoginFailureHandler;
 
     @Test
     @DisplayName("prod 프로필에서는 DevTokenController 빈이 없고 /api/dev/token은 404")

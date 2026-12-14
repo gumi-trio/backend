@@ -7,6 +7,8 @@ import io.github.gumitrio.backend.auth.dto.SignupResponse;
 import io.github.gumitrio.backend.auth.service.AuthService;
 import io.github.gumitrio.backend.auth.service.LoginResult;
 import io.github.gumitrio.backend.auth.support.RefreshTokenCookieFactory;
+import io.github.gumitrio.backend.auth.oauth2.OAuth2LoginFailureHandler;
+import io.github.gumitrio.backend.auth.oauth2.OAuth2LoginSuccessHandler;
 import io.github.gumitrio.backend.common.config.SecurityConfig;
 import io.github.gumitrio.backend.common.security.ErrorResponseWriter;
 import io.github.gumitrio.backend.common.constants.ErrorCode;
@@ -58,6 +60,12 @@ class AuthControllerTest {
 
     @MockitoBean
     JwtProvider jwtProvider; // SecurityConfig가 JWT 필터를 만들 때 필요. @WebMvcTest는 이 빈을 띄우지 않으므로 가짜로 넣음 (이 테스트는 토큰을 쓰지 않음)
+
+    @MockitoBean
+    OAuth2LoginSuccessHandler oAuth2LoginSuccessHandler; // SecurityConfig의 구글 로그인 설정에 필요 (이 테스트는 구글 로그인을 쓰지 않음)
+
+    @MockitoBean
+    OAuth2LoginFailureHandler oAuth2LoginFailureHandler;
 
     @Test
     @DisplayName("회원가입 성공: 201과 회원 ID")
