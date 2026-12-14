@@ -8,6 +8,8 @@ import io.github.gumitrio.backend.common.config.RateLimitProperties;
 import io.github.gumitrio.backend.common.constants.ErrorCode;
 import io.github.gumitrio.backend.common.dto.ApiResponse;
 import io.github.gumitrio.backend.common.security.ErrorResponseWriter;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,9 +34,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private final ErrorResponseWriter errorResponseWriter;
     //ip별 패킷을 보관
     private Cache<String, Bucket> buckets;
+    //Rate Limiting에 걸린 요청 개수
+    private final Counter blockedCounter;
 
     //인메모리용 Caffeine 캐시생성
-    public RateLimitFilter(RateLimitProperties properties,  ErrorResponseWriter errorResponseWriter){
+    public RateLimitFilter(RateLimitProperties properties, ErrorResponseWriter errorResponseWriter, MeterRegistry meterRegistry) {
         this.properties = properties;
         this.errorResponseWriter = errorResponseWriter;
         this.buckets = Caffeine.newBuilder()
@@ -43,6 +47,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 .maximumSize(100_000)
                 .build()
                 ;
+        //생성자 떄 미리 등록해놓아 그래프가 no data가 되는것을 방지한다.
+        this.blockedCounter = Counter.builder("rate.limit.blocked")
+                .description("요청 한도 초과로 차단한 요청 수")
+                .register(meterRegistry);
     }
 
     @Override
@@ -71,6 +79,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
 
         //막는 경우
+        blockedCounter.increment();
+
         long retryAfter = TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill())+1;
         response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfter));
         errorResponseWriter.write(response, ErrorCode.TOO_MANY_REQUESTS);
