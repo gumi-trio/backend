@@ -1,0 +1,13 @@
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus              # dashboard.json이 값을 찾느 기준
+    type: prometheus
+    access: proxy                # 브라우저가 아니라 Grafana 서버가 Prometheus에 접속한다
+    url: http://prometheus:9090  # 같은 compose 안에서는 서비스 이름이 주소가 된다
+    isDefault: true
+    jsonData:
+      # scrape_interval과 같게 맞춘다.
+      # Grafana가 이 값으로 $__rate_interval을 계산한다
+      timeInterval: 5s
