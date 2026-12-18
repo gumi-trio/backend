@@ -11,6 +11,13 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 
+/// # 상품 후기
+///
+/// `review` 테이블과 연결되는 엔티티. 한 회원은 상품마다 후기를 하나만 쓸 수 있음
+///
+/// - 유니크 `uk_review_member_item`: 같은 회원과 상품 조합의 중복 후기를 DB에서 막음
+/// - 인덱스 `idx_review_item_date`: 상품별 후기를 최신순으로 조회할 때 씀
+/// - 체크 `chk_review_rating`: 평점이 1~5를 벗어나면 DB가 거부함
 @Entity
 @Table(name = "review",
         uniqueConstraints = @UniqueConstraint(name = "uk_review_member_item", columnNames = {"member_id", "item_id"}),
@@ -54,10 +61,15 @@ public class Review {
         this.content = content;
     }
 
-    public void update(int rating, String content) {
-        validateRating(rating);
-        this.rating = rating;
-        this.content = content;
+    /// # 후기 수정
+    ///
+    /// `null`이 아닌 값만 바꿈. 평점은 1~5 범위를 다시 검사함
+    public void update(Integer rating, String content) {
+        if (rating != null) {
+            validateRating(rating);
+            this.rating = rating;
+        }
+        if (content != null) this.content = content;
     }
 
     private static void validateRating(int rating) {

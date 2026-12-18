@@ -43,9 +43,18 @@ class OrderPaymentFailureTest {
         @Bean
         @Primary
         PaymentClient limitedPaymentClient() {
-            return amount -> amount > APPROVAL_LIMIT
-                    ? PaymentResult.reject()
-                    : PaymentResult.approve(UUID.randomUUID().toString());
+            return new PaymentClient() {
+                @Override
+                public PaymentResult pay(int amount) {
+                    return amount > APPROVAL_LIMIT
+                            ? PaymentResult.reject()
+                            : PaymentResult.approve(UUID.randomUUID().toString());
+                }
+
+                @Override
+                public void cancel(String transactionId) {
+                }
+            };
         }
     }
 

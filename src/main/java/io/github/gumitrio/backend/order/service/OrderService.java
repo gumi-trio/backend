@@ -13,6 +13,7 @@ import io.github.gumitrio.backend.order.domain.Order;
 import io.github.gumitrio.backend.order.domain.OrderItem;
 import io.github.gumitrio.backend.order.domain.OrderStatus;
 import io.github.gumitrio.backend.order.dto.AddressDto;
+import io.github.gumitrio.backend.order.dto.AdminOrderResponse;
 import io.github.gumitrio.backend.order.dto.OrderCreateRequest;
 import io.github.gumitrio.backend.order.dto.OrderCreateResponse;
 import io.github.gumitrio.backend.order.dto.OrderDetailResponse;
@@ -80,6 +81,14 @@ public class OrderService {
     public PageResponse<OrderSummaryResponse> findMyOrders(Long memberId, OrderStatus status, Pageable pageable) {
         Page<Order> orders = status == null ? orderRepository.findByMemberId(memberId, pageable) : orderRepository.findByMemberIdAndStatus(memberId, status, pageable);
         return PageResponse.from(orders.map(OrderSummaryResponse::from));
+    }
+
+    /// # 전체 주문 조회 (관리자)
+    ///
+    /// 회원 이름(부분 일치)과 주문 상태로 검색함. 둘 다 선택이고 없으면 전체 주문이 나옴
+    public PageResponse<AdminOrderResponse> searchOrders(String memberName, OrderStatus status, Pageable pageable) {
+        String name = memberName == null ? "" : memberName.trim();
+        return PageResponse.from(orderRepository.search(name, status, pageable).map(AdminOrderResponse::from));
     }
 
     public OrderDetailResponse findOrder(Long memberId, Long orderId) {
