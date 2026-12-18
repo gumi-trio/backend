@@ -1,0 +1,9 @@
+apiVersion: 1
+
+providers:
+  - name: shop
+    type: file                     # 파일에서 대시보드를 읽는다
+    updateIntervalSeconds: 10      # 10초마다 파일 변경을 확인한다
+    allowUiUpdates: false          # 화면에서 저장하지 못하게 해서 JSON 파일을 원본으로 유지한다
+    options:
+      path: /var/lib/grafana/dashboards   # 컨테이너 안의 경로

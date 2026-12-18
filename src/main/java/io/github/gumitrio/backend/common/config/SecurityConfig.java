@@ -7,6 +7,7 @@ import io.github.gumitrio.backend.common.security.ErrorResponseWriter;
 import io.github.gumitrio.backend.common.security.TestMemberIdFilter;
 import io.github.gumitrio.backend.common.security.jwt.JwtAuthenticationFilter;
 import io.github.gumitrio.backend.common.security.jwt.JwtProvider;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -41,7 +42,7 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, RateLimitProperties rateLimitProperties,
-                                                   ErrorResponseWriter errorResponseWriter) throws Exception{
+                                                   ErrorResponseWriter errorResponseWriter, MeterRegistry meterRegistry) throws Exception{
         http
                 .csrf(AbstractHttpConfigurer::disable) // 향후 JWT 기반 개발을 하기에 Spring Security이 세션 기반에 적용하는 CSRF 토큰 검증을 비활성화, 서버에서 사용자 정보를 세션에 저장하지 않는 Stateless를 유지하기 위해
                 .formLogin(AbstractHttpConfigurer::disable) // 스프링 기본 제공 HTML 로그인 페이지 비활성화, Front나 JSON을 통해 요청을 보내도록
@@ -66,7 +67,7 @@ public class SecurityConfig {
 
         // ip별 요청 수 제한 추가
         http
-                .addFilterBefore(new RateLimitFilter(rateLimitProperties, errorResponseWriter),
+                .addFilterBefore(new RateLimitFilter(rateLimitProperties, errorResponseWriter, meterRegistry),
                 AuthorizationFilter.class);
 
         // TODO: 통합(12/8~9) 때 삭제
